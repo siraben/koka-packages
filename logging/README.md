@@ -1,25 +1,22 @@
 # logging
 
-Structured logging as an effect, with a line-delimited JSON handler.  The
+Structured logging as an effect, with a line-delimited JSON handler. The
 application-facing API is an effect, so a request handler says *what* happened
 and the handler installed at the edge decides where it goes and what context it
 carries — which is what makes a request id automatic instead of a parameter
-threaded through every function.  Records are rendered as one JSON object per
+threaded through every function. Records are rendered as one JSON object per
 line, and where the line goes is the `emit` parameter's business: nothing here
-writes to a stream by itself.  It is deliberately *not* an observability stack:
-there is no distributed tracing, no metrics, no sampling, no log rotation, no
-syslog or journald sink, no asynchronous or buffered writer, and no way to
-attach a value that is not already a string.
+writes to a stream by itself.
 
 ## Public API
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `logger` | `effect { fun log-record(lvl, message, fields) : (); fun log-base-fields() : list<field> }` | The effect.  `log-record` is the only operation that emits; everything else is sugar |
+| `logger` | `effect { fun log-record(lvl, message, fields) : (); fun log-base-fields() : list<field> }` | The effect. `log-record` is the only operation that emits; everything else is sugar |
 | `level` | `type { Debug; Info; Warn; Error }` | |
 | `show` | `(l : level) : string` | `"debug"`, `"info"`, `"warn"`, `"error"` |
 | `severity` | `(l : level) : int` | 10 / 20 / 30 / 40, so levels compare numerically |
-| `field` | `alias = (string, string)` | A contextual field.  Values are strings: a log line is text, and making the caller render means no surprise formatting at the edge |
+| `field` | `alias = (string, string)` | A contextual field. Values are strings: a log line is text, and making the caller render means no surprise formatting at the edge |
 | `field` | `(name : string, v : int) : field` | Qualify as `int/field` |
 | `field` | `(name : string, v : bool) : field` | Qualify as `bool/field`; renders `"true"` / `"false"` |
 | `log` | `(lvl : level, message : string, fields : list<field> = []) : <logger\|e> ()` | |
@@ -29,13 +26,13 @@ attach a value that is not already a string.
 | `with-min-level` | `(min : level, action : () -> <logger\|e> a) : <logger\|e> a` | Raise the minimum for a nested region while retaining the outer destination |
 | `redact-fields` | `(fields, names, replacement = "[REDACTED]") : div list<field>` | Replace matching values without reordering fields |
 | `with-redaction` | `(names, action, replacement = "[REDACTED]") : <logger,div\|e> a` | Redact call-site and nested-context fields in a region |
-| `with-no-logger` | `(action : () -> <logger\|e> a) : e a` | Discard everything.  For tests that exercise a path without caring about output |
+| `with-no-logger` | `(action : () -> <logger\|e> a) : e a` | Discard everything. For tests that exercise a path without caring about output |
 | `render` | `(lvl : level, message : string, fields : list<field>, at : int) : div string` | One record as one JSON object, without a handler |
 | `default-clock` | `() : <io\|e> int` | Milliseconds since the epoch |
 
 ## Determinism
 
-Fields are emitted in the order given, with the handler's own fields first.  A
+Fields are emitted in the order given, with the handler's own fields first. A
 record renders as
 
 ```json
@@ -44,13 +41,13 @@ record renders as
 
 Note `"status":"200"`, with the quotes: `ts` is the only numeric value a
 record ever carries, because a `field` is a pair of strings and `int/field`
-renders the number rather than embedding it.  Keys are never reordered, so
-output is diffable.  The timestamp is the only non-deterministic part, and
+renders the number rather than embedding it. Keys are never reordered, so
+output is diffable. The timestamp is the only non-deterministic part, and
 `with-json-logger` takes the clock as a parameter so a test can pin it and
 assert on whole lines.
 
 Nesting is what a server uses: the outer handler holds the service name and the
-per-connection handler adds the request id.  `with-context` is an `override`
+per-connection handler adds the request id. `with-context` is an `override`
 handler, so an inner context's fields come before the ones the call site
 passes, and the outer handler's `base-fields` come before both.
 
@@ -78,16 +75,16 @@ octets rather than writing anywhere:
 | `info` through the JSON handler, 8 fields | 500 000 | 1 181 | 423 370 |
 | `info` through `with-no-logger`, 8 fields | 500 000 | 9 | 55 555 555 |
 
-Three things fall out of that.  The effect dispatch is nearly free — 18 ns per
+Three things fall out of that. The effect dispatch is nearly free — 18 ns per
 call through a discarding handler, and the JSON rows sit about 50 ns above
-calling `render` directly.  The cost is in rendering: a bare record is about
+calling `render` directly. The cost is in rendering: a bare record is about
 380 ns, and eight fields take it to about 2.3 µs, so a field costs roughly
-240 ns.  And a *dropped* record — below `min` — costs the no-op row, not the
+240 ns. And a *dropped* record — below `min` — costs the no-op row, not the
 rendering row, because the handler checks the severity before it renders.
 
 Each field is two `append-json-string` calls, and `append-json-escaped` appends
 whole unescaped runs rather than single characters, so a value needing no
-escaping crosses into C once.  A per-request log line at that price is fine; a
+escaping crosses into C once. A per-request log line at that price is fine; a
 debug line per loop iteration is not.
 
 Reproduce with `./run-benchmarks.sh logging` from the repository root.
@@ -107,7 +104,7 @@ rendering with the same eight fields. See the
 ```koka
 import logging/log
 
-// A handler function says what happened.  It does not know or care where the
+// A handler function says what happened. It does not know or care where the
 // line goes, and it does not thread a logger through its arguments.
 fun handle-request( path : string ) : <logger,io> int
   info("request received", [("path", path)])
@@ -145,28 +142,28 @@ fun main()
 
 ## Limits
 
-* **Field values are strings.**  There is no `json`-valued field, so a nested
-  object has to be rendered by the caller.  `int/field` and `bool/field` are
+- **Field values are strings.** There is no `json`-valued field, so a nested
+  object has to be rendered by the caller. `int/field` and `bool/field` are
   the only conveniences.
-* **Redaction is name-based and scoped.** `with-redaction` covers fields
+- **Redaction is name-based and scoped.** `with-redaction` covers fields
   supplied by calls and inner `with-context` handlers. It cannot rewrite the
   destination handler's own `base-fields`, which are outside the scoped
   override; secrets should not be configured there.
-* **Rendering costs about 3.9 µs for a record with eight fields.**  That is one
-  log line per request, not one per loop iteration.  See the numbers above and
+- **Rendering costs about 3.9 µs for a record with eight fields.** That is one
+  log line per request, not one per loop iteration. See the numbers above and
   `strbuilder`'s note about `append-json-escaped`.
-* **`emit` is synchronous.**  It runs on the caller's stack, so a slow
-  destination slows the caller down.  There is no buffering, no batching, and
+- **`emit` is synchronous.** It runs on the caller's stack, so a slow
+  destination slows the caller down. There is no buffering, no batching, and
   no background writer, which also means nothing is lost on a crash that a
   buffer would have swallowed.
-* **No log rotation and no file sink.**  The one default in this tree is
-  `http/server`'s `default-log-config`, which writes to **stdout**.
-* **A task cannot inherit an ambient `logger`.**  `runtime/task`'s `spawn`
+- **No log rotation and no file sink.** The one default in this tree is
+  `http/server`'s `default-log-config`, which writes to `stdout`.
+- **A task cannot inherit an ambient `logger`.** `runtime/task`'s `spawn`
   fixes a task's effect row to `<async|io>`, so `http/server` takes the logging
   configuration as plain values and installs the handler *inside* each
   connection task, where the row is under its control.
-* **`min` is checked at the handler, not at the call site.**  A dropped record
+- **`min` is checked at the handler, not at the call site.** A dropped record
   still costs the effect operation — about 24 ns — and still evaluates its
   `fields` argument, so building an expensive field list for a debug line costs
   something even when the line is discarded.
-* **No tracing and no metrics.**  Out of scope, deliberately.
+- **No tracing and no metrics.** Out of scope, deliberately.

@@ -2,10 +2,10 @@
 
 Real file handles: open, read, write, seek, stream, stat, rename, remove, plus
 an atomic replace and temporary files, all integrated with `resource/scope` so
-a descriptor is closed on success, on failure, and on cancellation.  It exists
+a descriptor is closed on success, on failure, and on cancellation. It exists
 because `std/os/file` offers whole-file read and write only, and the reference
 service needs to stream from a handle, to replace its configuration file
-atomically, and to make temporary files in its tests.  It is deliberately *not*
+atomically, and to make temporary files in its tests. It is deliberately *not*
 a filesystem library: there is no directory listing (that is `std/os/dir`), no
 path manipulation (`std/os/path`), no globbing, no ownership or ACL API, no
 file locking, no memory mapping, and no watching.
@@ -18,8 +18,8 @@ file locking, no memory mapping, and no watching.
 | --- | --- | --- |
 | `file` | `value struct { fd : int }` | An open descriptor |
 | `open-mode` | `struct { read; write; create; trunc; append; exclusive }` | |
-| `read-only`, `write-only`, `read-write`, `append-only`, `create-new` | `: open-mode` | The five combinations this tree uses.  `create-new` is create-exclusively |
-| `default-perms` | `: int` | 420, which is 0644.  Koka has no octal literals |
+| `read-only`, `write-only`, `read-write`, `append-only`, `create-new` | `: open-mode` | The five combinations this tree uses. `create-new` is create-exclusively |
+| `default-perms` | `: int` | 420, which is 0644. Koka has no octal literals |
 | `open` | `(path : string, mode : open-mode = read-only, perms : int = default-perms) : io file` | The caller must `close`; prefer `with-file` |
 | `close` | `(f : file) : io ()` | Reports a failing close |
 | `with-file` | `(path : string, action : (file) -> io a, mode : open-mode = read-only, perms : int = default-perms) : io a` | Closes on every exit path, ignoring close errors |
@@ -31,7 +31,7 @@ Permission values must be between 0 and 4095 (07777). Custom modes reject
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `read` | `(f : file, max : int = 65536) : io bytes` | At most `max` octets; empty means end of file, a failed read throws.  Retries interrupted syscalls; rejects a negative maximum |
+| `read` | `(f : file, max : int = 65536) : io bytes` | At most `max` octets; empty means end of file, a failed read throws. Retries interrupted syscalls; rejects a negative maximum |
 | `read-all` | `(f : file, chunk : int = 65536, max-bytes : int = 64 MiB) : io bytes` | The whole file, in chunks, bounded |
 | `read-file` | `(path : string, max-bytes : int = 64 MiB) : io bytes` | |
 | `read-text-file` | `(path : string, max-bytes : int = 64 MiB) : io string` | Throws if the contents are not valid UTF-8 |
@@ -70,7 +70,7 @@ Permission values must be between 0 and 4095 (07777). Custom modes reject
 ### Errors
 
 Failures throw with the operating system's message and the path, carrying
-`ExnSystem(errno)`.  `file-error-kind(errno) : file-error` turns the common
+`ExnSystem(errno)`. `file-error-kind(errno) : file-error` turns the common
 cases into `NotFound`, `PermissionDenied`, `AlreadyExists`, `IsDirectory`, and
 `OtherError(errno)` for everything else.
 
@@ -136,24 +136,24 @@ fun main()
 
 ## Limits
 
-* **`read-all` and `read-file` are bounded at 64 MiB by default** and throw
-  past it.  That is deliberate — reading an unexpectedly huge file should fail
+- `read-all` and `read-file` are bounded at 64 MiB by default and throw
+  past it. That is deliberate — reading an unexpectedly huge file should fail
   loudly rather than exhaust memory — but it means a caller that really wants a
   larger file has to say so.
-* **A directory-sync failure is reported after the rename has happened.**
+- **A directory-sync failure is reported after the rename has happened.**
   At that point the new contents are visible and cannot be rolled back safely;
   the exception means durability of the directory entry is uncertain, not
   that the old file is still present.
-* **The implementation is POSIX-only.** Error classification uses the host's
+- **The implementation is POSIX-only.** Error classification uses the host's
   errno constants rather than Linux numbers, but the native layer still relies
   on `open`, `read`, `mkstemp`, `fchmod`, `fsync`, and directory descriptors.
-* **Everything blocks the process.**  This package is for startup, migrations,
-  configuration and tests.  A request handler that wants file I/O without
+- **Everything blocks the process.** This package is for startup, migrations,
+  configuration and tests. A request handler that wants file I/O without
   stalling the event loop does not have a way to do it here; `runtime` covers
   sockets and timers, not files.
-* **The raw `open` leaves the lifetime to the caller**, and a double `close`
-  is reported rather than ignored.  The `with-` forms take the opposite line
+- The raw `open` leaves the lifetime to the caller, and a double `close`
+  is reported rather than ignored. The `with-` forms take the opposite line
   and swallow close failures, so that a close during unwinding cannot replace
   the original error.
-* **`with-temp-file` defaults to `/tmp`**, which may not be where the caller
+- `with-temp-file` defaults to `/tmp`, which may not be where the caller
   wants it, and creates the file with `mkstemp`'s 0600.

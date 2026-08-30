@@ -3,11 +3,11 @@
 The test framework the rest of this tree is tested with: assertions that say
 what they expected and what they got, nested groups, expected failures, a
 watchdog that bounds a hanging test, temporary directories, property testing
-with shrinking, and the timing helpers the benchmarks use.  It is deliberately
+with shrinking, and the timing helpers the benchmarks use. It is deliberately
 *not* a general-purpose testing ecosystem: there is no mocking, no fixtures, no
 parallel execution, no coverage tracking, no test discovery of its own (that is
 `koka test`'s job, at the file level), and no reporter other than one
-deterministic line per case.  It exists so that eleven packages can be tested
+deterministic line per case. It exists so that eleven packages can be tested
 the same way, not to compete with anything.
 
 ## Public API
@@ -16,7 +16,7 @@ the same way, not to compete with anything.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `test` | `(name : string, action : () -> io (), expect-fail : bool = False, timeout-s : int = 60) : suite` | One case.  `expect-fail` passes only if the body throws; `timeout-s` arms a watchdog, 0 disables it |
+| `test` | `(name : string, action : () -> io (), expect-fail : bool = False, timeout-s : int = 60) : suite` | One case. `expect-fail` passes only if the body throws; `timeout-s` arms a watchdog, 0 disables it |
 | `group` | `(name : string, items : list<suite>) : suite` | A named subtree; names are joined with `/` |
 | `run-tests` | `(items : list<suite>) : io a` | Run everything in order, print a summary, and `exit(0)` or `exit(1)` |
 | `flatten` | `(items : list<suite>, path : string = "") : div list<test-case>` | The cases in source order, with their full paths |
@@ -45,19 +45,19 @@ the same way, not to compete with anything.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `check` | `(g : gen<a>, prop : (a) -> io bool, runs : int = 100, seed : int = 0x5EED, max-size : int = 60) : io ()` | Run `prop` on generated values; on failure, shrink and report the shrunk value with the seed.  A property that *throws* is reported as having thrown, with the exception's message |
+| `check` | `(g : gen<a>, prop : (a) -> io bool, runs : int = 100, seed : int = 0x5EED, max-size : int = 60) : io ()` | Run `prop` on generated values; on failure, shrink and report the shrunk value with the seed. A property that *throws* is reported as having thrown, with the exception's message |
 | `gen` | `struct { generate : (rng, int) -> div (rng, a); shrink : (a) -> list<a>; display : (a) -> string }` | A generator |
 | `gen-const` | `(value : a, ?show) : gen<a>` | A fixed edge-case value |
 | `gen-map` | `(source : gen<a>, map : a -> b, unmap : b -> a, ?show) : gen<b>` | Transform a generator while retaining source-domain shrinking |
 | `map-no-shrink` | `(source : gen<a>, map : a -> b, ?show) : gen<b>` | One-way transform without shrinking |
 | `gen-maybe` | `(elem : gen<a>, nothing-every : int = 4) : gen<maybe<a>>` | Optional values, shrinking first to `Nothing` |
 | `gen-one-of` | `(first : gen<a>, rest : list<gen<a>> = [], ?show) : gen<a>` | Uniform choice among one or more generators; the type of the call prevents an empty choice set |
-| `gen-int` | `(lo : int, hi : int) : gen<int>` | Exactly `[lo, hi]`.  Shrinks towards zero; the size budget does not narrow an explicit range |
+| `gen-int` | `(lo : int, hi : int) : gen<int>` | Exactly `[lo, hi]`. Shrinks towards zero; the size budget does not narrow an explicit range |
 | `gen-int` | `(lo : maybe<int> = Nothing, hi : maybe<int> = Nothing) : gen<int>` | A bound left `Nothing` is the size budget's to choose, and grows with the run number |
 | `gen-nat` | `(hi : int = 1000000) : gen<int>` | `[0, min(hi, size)]` — unlike `gen-int`, the size budget *does* narrow an explicit bound |
 | `gen-bool` | `() : gen<bool>` | |
 | `gen-string` | `(alphabet : string = "a…z0…9 ") : gen<string>` | The default alphabet contains nothing that needs escaping |
-| `gen-text` | `() : gen<string>` | Quotes, backslashes, control characters, and 2-, 3- and 4-octet UTF-8.  Use this for anything about encoding |
+| `gen-text` | `() : gen<string>` | Quotes, backslashes, control characters, and 2-, 3- and 4-octet UTF-8. Use this for anything about encoding |
 | `gen-list` | `(elem : gen<a>) : gen<list<a>>` | Shrinks by dropping elements first, then by shrinking the head |
 | `gen-pair` | `(ga : gen<a>, gb : gen<b>) : gen<(a, b)>` | |
 
@@ -75,9 +75,9 @@ the same way, not to compete with anything.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `exit` | `(code : int) : io a` | Terminate now.  A Koka program otherwise exits 0 even after an uncaught exception |
+| `exit` | `(code : int) : io a` | Terminate now. A Koka program otherwise exits 0 even after an uncaught exception |
 | `mono-ms` | `() : io int` | Monotonic milliseconds; only differences mean anything |
-| `set-watchdog` | `(seconds : int, msg : string) : io ()` | A real alarm, so a hang is bounded.  0 disarms |
+| `set-watchdog` | `(seconds : int, msg : string) : io ()` | A real alarm, so a hang is bounded. 0 disarms |
 | `make-temp-dir` | `(pre : string = "kktest") : io string` | |
 | `remove-tree` | `(path : string) : io ()` | Missing paths are not an error |
 | `path-exists` | `(path : string) : io bool` | |
@@ -115,12 +115,13 @@ x86_64, Koka 3.2.7, `--release`, fastest of 3):
 | `check`: n failures found and shrunk | 8 000 | 18 | 444 444 |
 
 Both pairs scale linearly in `n`, which is what "`check` costs `runs` generator
-calls" means.  The generator is the expensive part: about 5 million
+calls" means. The generator is the expensive part: about 5 million
 `next-below` calls per second, or roughly 200 ns each, because every step
 converts between Koka's arbitrary-precision `:int` and `:int64`.
 
-The failure rows were 5 and 20 ms before shrinking stopped evaluating every
-candidate to then use only the first one that failed.
+Shrinking evaluates candidates only until it finds the first failure. The
+failure rows therefore avoid evaluating candidates whose results would be
+discarded.
 
 ## Worked example
 
@@ -152,30 +153,29 @@ failure.
 
 ## Limits
 
-* **One process per test file.**  The watchdog is a real alarm and takes the
+- **One process per test file.** The watchdog is a real alarm and takes the
   whole program with it, so a test that hangs kills its siblings in the same
-  file.  The message names the case that was running.
-* **No isolation between cases.**  They share a process and any global state
-  they touch.  Cases run in the order given, and that order is part of the
+  file. The message names the case that was running.
+- **No isolation between cases.** They share a process and any global state
+  they touch. Cases run in the order given, and that order is part of the
   contract, not an implementation detail.
-* **Cases run sequentially.**  There is no parallelism and no plan for any.
-* **`expect-fail` accepts any exception.**  It does not check *why* the body
-  failed.  Use `assert-throws(.., containing = "…")` when that matters.
-* **`check`'s `max-size` bounds generated structures, not an explicit range.**
+- **Cases run sequentially.** There is no parallelism and no plan for any.
+- **`expect-fail` accepts any exception.** It does not check *why* the body
+  failed. Use `assert-throws(.., containing = "…")` when that matters.
+- **`check`'s `max-size` bounds generated structures, not an explicit range.**
   `gen-int(-500, 500)` really does produce values across that range; only a
-  bound left `Nothing` is chosen by the size budget.  The two used to be told
-  apart by comparing against the default value, so `gen-int(-1000000, 500)` —
-  an explicit range that happened to name the default — was silently clamped,
-  and a generator that under-generates has nothing to report it.
-* **`gen-nat` is the exception**, and knowingly so: its explicit `hi` *is*
+  bound left `Nothing` is chosen by the size budget. This distinction is
+  structural: `gen-int(-1000000, 500)` is an explicit range even though its
+  lower bound equals the default.
+- `gen-nat` is the exception, and its explicit `hi` *is*
   narrowed by the size budget, so `gen-nat(50)` generates `[0, min(50, size)]`.
   Making it behave like `gen-int` would change what an existing caller in
   another package generates.
-* **Shrinking is greedy and depth-bounded** (200 steps).  It takes the first
+- Shrinking is greedy and depth-bounded (200 steps). It takes the first
   simpler candidate that still fails, so it finds a local minimum, not the
   global one.
-* **`kktest/random` is not for anything security related.**  splitmix64 is
+- **`kktest/random` is not for anything security related.** splitmix64 is
   chosen because it is short, stateless beyond one word, and reproducible.
-* **`mono-ms` has millisecond resolution.**  A benchmark of anything faster
+- **`mono-ms` has millisecond resolution.** A benchmark of anything faster
   than that has to repeat the work; `kktest/bench` takes the fastest of several
   runs but cannot invent resolution it does not have.

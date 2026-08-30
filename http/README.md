@@ -1,16 +1,13 @@
 # http
 
 HTTP/1.1 message parsing, a minimal router, and a connection server on
-`runtime`'s task groups.  Parsing works on `:bytes` and is incremental: `parse`
+`runtime`'s task groups. Parsing works on `:bytes` and is incremental: `parse`
 is handed whatever the socket produced and reports whether a complete request
-has arrived, so the server never has to guess how much to read.  Framing is
-where HTTP servers get taken apart, so the parser is strict rather than
-forgiving — a bare CR or LF in the head is a 400, `Content-Length` must be
-digits and nothing else, and `Transfer-Encoding` is a 501 rather than something
-half-handled.  It is deliberately *not* a web framework: there is no middleware
-stack, no route groups, no wildcards or regular expressions, no chunked bodies,
-no compression, no multipart, no cookies or sessions, no static file serving,
-no TLS, no HTTP/2, and nothing proxy-shaped.
+has arrived, so the server never has to guess how much to read. The parser
+applies strict framing rules: a bare CR or LF in the head is a 400,
+`Content-Length` must be digits and nothing else, and `Transfer-Encoding` is a
+501 rather than something
+half-handled.
 
 ## Public API
 
@@ -27,7 +24,7 @@ no TLS, no HTTP/2, and nothing proxy-shaped.
 | `text-response` | `(status : int, text : string, content-type : string = "text/plain; charset=utf-8") : response` | |
 | `json-response` | `(status : int, json-text : string) : response` | |
 | `default-reason` | `(status : int) : string` | The sixteen statuses this tree emits, `"Unknown"` otherwise |
-| `render` | `(r : response, keep-alive : bool) : div bytes` | Serialise.  `Content-Length` is always emitted and `Connection` reflects what the *server* decided |
+| `render` | `(r : response, keep-alive : bool) : div bytes` | Serialise. `Content-Length` is always emitted and `Connection` reflects what the *server* decided |
 | `parse` | `(buffer : bytes, lim : limits = default-limits, from : int = 0) : div parse-result` | `from` is a promise that no terminator begins before that offset |
 | `parse-result` | `type { Incomplete; Parsed(request, rest : bytes); Failed(error) }` | `rest` is whatever followed — the start of the next request, on a keep-alive connection |
 | `parse-error` | `struct { status : int; message : string }` | Carries the status to answer with, so the server does not map errors to codes itself |
@@ -63,7 +60,7 @@ have worked — which is why the router, not the handler, decides that.
 | `default-config` | `: config` | 127.0.0.1:8080, 256 connections, 15 s / 30 s timeouts, 100 requests and 1024 reads per connection, 64 KiB reads, backlog 128 |
 | `validate-config` | `(cfg : config) : maybe<string>` | `Nothing` when the serving-loop invariants hold; otherwise a specific startup error |
 | `log-config` | `struct { emit; min : level; base : list<field> }` | Passed as values, because the logger handler is installed per connection |
-| `default-log-config` | `: log-config` | Writes to **stdout** at `Info` |
+| `default-log-config` | `: log-config` | Writes to `stdout` at `Info` |
 | `server` | `struct { group; bound; stopping }` | |
 | `port` | `(s : server) : int` | Which port was bound, for a `port = 0` configuration |
 | `stop` | `(s : server) : io ()` | Stop accepting and cancel in-flight work |
@@ -72,16 +69,16 @@ have worked — which is why the router, not the handler, decides that.
 
 ## What is bounded
 
-Everything.  A connection that misbehaves costs a bounded amount:
+Everything. A connection that misbehaves costs a bounded amount:
 
-* the accept loop stops at `max-connections` concurrent connections;
-* a read is at most `read-chunk` octets;
-* the buffered request may not exceed the message limits, checked *while*
+- the accept loop stops at `max-connections` concurrent connections;
+- a read is at most `read-chunk` octets;
+- the buffered request may not exceed the message limits, checked *while*
   reading rather than after;
-* a request has `request-timeout-ms` to arrive in full;
-* an idle keep-alive connection is closed after `idle-timeout-ms`;
-* a connection serves at most `max-requests` requests;
-* one request may be assembled from at most `max-reads` socket reads, which
+- a request has `request-timeout-ms` to arrive in full;
+- an idle keep-alive connection is closed after `idle-timeout-ms`;
+- a connection serves at most `max-requests` requests;
+- one request may be assembled from at most `max-reads` socket reads, which
   bounds the repeated buffer join.
 
 | limit | default | why |
@@ -101,7 +98,7 @@ smuggled past a front end; `Content-Length` must be one or more ASCII digits
 and nothing else (no sign, no `0x`, no separators), and repeating the header
 with conflicting values is a 400; `Transfer-Encoding` together with
 `Content-Length` is a 400 and on its own is a 501; obsolete line folding is a
-400.  A handler cannot supply its own `content-length`, `transfer-encoding` or
+400. A handler cannot supply its own `content-length`, `transfer-encoding` or
 `connection` — those are dropped from the rendered response, not emitted
 alongside the server's.
 
@@ -110,7 +107,7 @@ alongside the server's.
 | operation | cost |
 | --- | --- |
 | `parse` over an n-octet buffer | O(n) to find the terminator, then O(head) to split it |
-| `parse` across `k` incremental reads with `from` | **O(total)** overall.  Without `from`, O(total²) |
+| `parse` across `k` incremental reads with `from` | O(total) overall. Without `from`, O(total²) |
 | `render` with `h` headers | O(response size), through `strbuilder` |
 | `header` on a request with `h` headers | O(h) — an association list |
 | `route-match` over `r` routes with `s` path segments | O(r·s) — a linear scan, first declared wins |
@@ -134,10 +131,10 @@ A small request parses in about 2.7 µs and a response renders in about 0.9 µs.
 Ten times as many headers costs 7.0x, which is the linear header scan plus the
 larger buffer.
 
-The dribbled pair is the row worth having.  Both feed the same 727-octet
-request one octet at a time, so both make the same number of `parse` calls;
+The dribbled pair feeds the same 727-octet request one octet at a time. Both
+rows make the same number of `parse` calls;
 they differ only in whether the caller passes the `from` offset the server
-passes.  Rescanning from zero is **1.5 times slower** on a request this size,
+passes. Rescanning from zero is 1.5 times slower on a request this size,
 and the gap grows with the request, because it is O(total²) against O(total).
 That is what the `from` parameter is for, and why `http/server` maintains it.
 The margin is this narrow only because `bytes/index-of` skips with `memchr`;
@@ -205,7 +202,7 @@ fun main()
 ```
 
 Serving is `serve-routes(routes, ready)`, where `ready` is called once with the
-running server and the server shuts down when it returns.  See
+running server and the server shuts down when it returns. See
 `koka-examples/notes-service` for a complete one.
 
 ## Tests
@@ -216,31 +213,28 @@ per-connection request limits, configuration rejection, and orderly shutdown.
 
 ## Limits
 
-* **No chunked request bodies.**  `Transfer-Encoding` is answered with 501, not
-  half-handled.  Responses are always `Content-Length` framed and never
+- **No chunked request bodies.** `Transfer-Encoding` is answered with 501, not
+  half-handled. Responses are always `Content-Length` framed and never
   chunked, so a handler cannot stream a response of unknown length.
-* **The whole body is buffered before the handler runs**, bounded by
-  `max-body`.  There is no streaming request body.
-* **The response body is a `:bytes` in memory.**  No `sendfile`, no streaming
+- The whole body is buffered before the handler runs, bounded by
+  `max-body`. There is no streaming request body.
+- **The response body is a `:bytes` in memory.** No `sendfile`, no streaming
   writer.
-* **The router is a linear scan with literal segments and `:name` captures.**
+- **The router is a linear scan with literal segments and `:name` captures.**
   No wildcards, no regular expressions, no optional segments, no trailing-slash
-  normalisation.  Five routes is what it was built for.
-* **`param` and `header` are association-list scans**, which is fine at the
+  normalisation. Five routes is what it was built for.
+- `param` and `header` are association-list scans, which is fine at the
   sizes the limits allow and would not be at larger ones.
-* **No cookies, sessions, authentication, CORS, compression, static files, or
-  TLS.**  A service that needs any of them supplies it in a handler.
-* **`content-length` is `maybe<int>`, not `int`.**  It used to return 0 for a
-  header that was absent, one that was literally `0`, and one that was
-  unparseable — three different facts as one number — while `body-length`, the
-  private sibling that actually decides framing, rejected the unparseable ones
-  with a 400.  A public accessor more forgiving than the framing rule is how
-  the two come to disagree about how many octets follow, which is what request
-  smuggling is.  A `:request` that `parse` produced can still only carry a
-  value the framing rule accepted.
-* **Nothing yields to the event loop while parsing.**  A 1 MiB body is parsed
+- **No cookies, sessions, authentication, CORS, compression, static files, or
+  TLS.** A service that needs any of them supplies it in a handler.
+- **`content-length` returns `maybe<int>`.** `Just(0)` distinguishes a literal
+  zero from an absent or invalid value, which both return `Nothing` for a
+  manually constructed request. `body-length`, the private framing function,
+  rejects invalid values with 400. A `:request` produced by `parse` can only
+  carry a value that the framing rule accepted.
+- **Nothing yields to the event loop while parsing.** A 1 MiB body is parsed
   in one go, which at the measured rate is a few milliseconds during which the
   single-threaded loop serves nobody.
-* **`max-reads` is a blunt instrument.**  A slow but honest client that sends a
+- **`max-reads` is a blunt instrument.** A slow but honest client that sends a
   large body in many small pieces is answered with a 408 once it exceeds
   `max-reads`, the same as a deliberate dribbler.

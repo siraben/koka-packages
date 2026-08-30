@@ -2,15 +2,11 @@
 
 A persistent hash map and hash set: a weight-balanced binary search tree
 ordered by the *hash* of the key, with a bucket at each node holding every
-entry whose key hashes to that value.  Ordering by the hash rather than by the
+entry whose key hashes to that value. Ordering by the hash rather than by the
 key means a key type only has to supply `hash` and `(==)`, not a total order,
 and using a tree rather than an array of buckets avoids bitwise arithmetic on
-Koka's arbitrary-precision `:int`.  It is persistent, so an update shares
-everything it did not touch and an old version stays valid.  It is deliberately
-*not* a fast mutable hash table: there is no in-place update, no open
-addressing, no resizing, no ordered iteration by key, and no attempt to be
-competitive with an imperative table.  The reference service needs a map it can
-share across a request without copying, and this is that.
+Koka's arbitrary-precision `:int`. It is persistent, so an update shares
+everything it did not touch and a previous version stays valid.
 
 ## Public API
 
@@ -18,7 +14,7 @@ share across a request without copying, and this is that.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `hmap<k,v>` | `type { Tip; Bin(size, nodes, hash, bucket, left, right) }` | The map.  `size` counts entries, so `size` is O(1); `nodes` counts `Bin`s and is the weight the balancer uses.  See [the two counts](#the-two-counts) |
+| `hmap<k,v>` | `type { Tip; Bin(size, nodes, hash, bucket, left, right) }` | The map. `size` counts entries, so `size` is O(1); `nodes` counts `Bin`s and is the weight the balancer uses. See [the two counts](#the-two-counts) |
 | `empty` | `() : hmap<k,v>` | |
 | `is-empty` | `(m : hmap<k,v>) : bool` | |
 | `size` | `(m : hmap<k,v>) : int` | |
@@ -77,14 +73,12 @@ They coincide only while every bucket holds exactly one entry, which is to say
 only while no two keys collide — and the whole point of the bucket is that they
 sometimes do.
 
-Only the node count may be used for balancing.  A rotation moves nodes; an
-entry can only leave a bucket by being removed.  So a balance invariant stated
+Only the node count may be used for balancing. A rotation moves nodes; an
+entry can only leave a bucket by being removed. So a balance invariant stated
 on the entry count is one no rotation can restore: insert one key hashing to 1
 and two keys hashing to 0, and the tree is a root with a two-entry child and no
-right sibling, which `rotate-right` looks at and leaves exactly as it found it.
-`is-balanced` reported `False` there, permanently, and every test that could
-have caught it ran under `int/hash(i) = i`, where the two counts are equal.
-`map-test.kk` now checks the invariant under a colliding hash as well.
+right sibling. `rotate-right` cannot change that entry-count relation.
+`map-test.kk` checks the node-count invariant under a colliding hash.
 
 The second count costs one word per node — 48 bytes to 56 — which is visible
 in the lookup rows of the table below.
@@ -96,7 +90,7 @@ in the lookup rows of the table below.
 > if `a == b` then `hash(a) == hash(b)`
 
 A hash need not be non-negative and need not be well distributed for the map to
-be *correct*.  Poor distribution only degrades a lookup within one bucket to a
+be *correct*. Poor distribution only degrades a lookup within one bucket to a
 linear scan of that bucket.
 
 ## Complexity
@@ -116,7 +110,7 @@ linear scan of that bucket.
 | `intersect`, `subset` (sets) | O(m log n) |
 
 Measured on this machine (AMD Ryzen 9 5950X, 32 threads, 126 GiB, Linux 7.0.1
-x86_64, Koka 3.2.7, `--release`, fastest of 3).  Every row does the same
+x86_64, Koka 3.2.7, `--release`, fastest of 3). Every row does the same
 524 288 operations, split into as many repetitions of the stated map size as it
 takes, so `units/s` is directly comparable down the column:
 
@@ -133,7 +127,7 @@ takes, so `units/s` is directly comparable down the column:
 | set `union`, 8k into 8k (n = inserts) | 256 000 | 131 | 1 954 198 |
 | set `intersect`, 8k and 8k | 256 000 | 106 | 2 415 094 |
 
-Sixteen times as many entries costs 1.5x per insert and 1.3x per lookup.  A
+Sixteen times as many entries costs 1.5x per insert and 1.3x per lookup. A
 flat column would have meant the tree was not being walked at all; a 16x column
 would have meant it was a list.
 
@@ -186,32 +180,32 @@ fun main()
 
 ## Limits
 
-* **Iteration order is ascending hash value**, and within one bucket
-  least-recently-inserted first.  That is deterministic for a given sequence of
-  operations and a given `hash`, but it is **not** insertion order and **not**
-  key order, and it changes if the `hash` function changes.  Do not rely on it
+- Iteration order is ascending hash value, and within one bucket
+  least-recently-inserted first. That is deterministic for a given sequence of
+  operations and a given `hash`, but it is not insertion order and not
+  key order, and it changes if the `hash` function changes. Do not rely on it
   for output a user sees — sort explicitly.
-* **No in-place reuse, even for a uniquely referenced map.**  Koka's reuse
+- **No in-place reuse, even for a uniquely referenced map.** Koka's reuse
   analysis is intra-procedural: `insert-go` matches the `Bin` and acquires a
   reuse token, but the node is rebuilt inside `balance`, and the token is
   dropped at the call boundary — visible as `kk_reuse_drop` in the generated
-  `hashmap_map.c`.  Every insert therefore allocates a fresh path of O(log n)
-  nodes.  Inlining the rebuild into `insert-go` would let the token through;
+  `hashmap_map.c`. Every insert therefore allocates a fresh path of O(log n)
+  nodes. Inlining the rebuild into `insert-go` would let the token through;
   until that is done *and re-checked against the generated C*, this is a known
   cost and not a guarantee.
-* **A bad hash degrades to a linear scan of one bucket.**  Correctness is
+- **A bad hash degrades to a linear scan of one bucket.** Correctness is
   unaffected; a key type whose `hash` returns a constant turns every operation
   into O(n).
-* **Every operation carries `div`.**  The tree walks are recursive and the
+- **Every operation carries `div`.** The tree walks are recursive and the
   termination checker cannot bound them, so `div` appears in the row of every
   caller.
-* **`filter` and `hmap` rebuild from scratch**, which is O(n log n) rather than
-  the O(n) a structural rebuild could manage.  `filter-map` and the map/set
-  combining operations similarly favor simple persistent composition over a
+- `filter` and `hmap` rebuild from scratch, which is O(n log n) rather than
+  the O(n) a structural rebuild could manage. `filter-map` and the map/set
+  combining operations similarly favor persistent composition over a
   specialized linear tree merge.
-* **Map algebra is defined by keys, not iteration order.**  `union` is
-  left-biased; `union-with` calls `combine(left, right)`.  `intersect` retains
+- **Map algebra is defined by keys, not iteration order.** `union` is
+  left-biased; `union-with` calls `combine(left, right)`. `intersect` retains
   the left value, while `intersection-with` makes both sides explicit.
-* **`map` changes only the values.**  Changing keys would change hashes and
+- **`map` changes only the values.** Changing keys would change hashes and
   therefore the tree, so it would have to rebuild; that is `hmap(m.list.map(..))`
   and is left explicit.

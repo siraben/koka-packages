@@ -1,16 +1,13 @@
 # json
 
-A JSON value type, a parser with explicit limits and source positions, and a
-builder-based generator.  It parses `:bytes` rather than `:string` because that
+A JSON value type, a parser with explicit limits and source positions, a
+builder-based generator, and RFC 6901 JSON Pointer operations. It parses
+`:bytes` rather than `:string` because that
 is what arrives from a socket, and because a document that is not valid UTF-8
-has to be rejected as malformed input rather than crash a decoder.  Every limit
+has to be rejected as malformed input rather than crash a decoder. Every limit
 is a parameter and is enforced *while* parsing, so a hostile document is
 refused before it costs anything, and every failure carries a byte offset, a
-line and a column.  It is deliberately *not* a serialisation framework: there
-is no derivation of encoders and decoders from types, no schema validation, no
-JSONPath, no streaming or incremental parse, no pretty printing, and no
-floating-point numbers.  RFC 6901 JSON Pointer lookup and construction are
-provided separately in `json/pointer`.
+line and a column.
 
 ## Public API
 
@@ -36,12 +33,12 @@ all of a document's problems and report them in its own terms.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `pointer` | `(root : json, path : string) : maybe<json>` | Look up a string-form JSON Pointer.  `""` names the root; malformed syntax, missing members and out-of-range indexes return `Nothing` |
+| `pointer` | `(root : json, path : string) : maybe<json>` | Look up a string-form JSON Pointer. `""` names the root; malformed syntax, missing members and out-of-range indexes return `Nothing` |
 | `pointer-token` | `(token : string) : string` | Escape `~` and `/` in one reference token |
 | `pointer-path` | `(tokens : list<string>) : string` | Build a pointer from unescaped tokens; `[]` produces `""` |
 
 Array indexes are canonical non-negative decimals: `0` is accepted, while
-`00`, signs, `-`, overflow and non-digits are rejected.  This module implements
+`00`, signs, `-`, overflow and non-digits are rejected. This module implements
 the JSON string representation (`/items/0`), not the URI fragment
 representation (`#/items/0`); percent-decoding belongs at the URI layer.
 
@@ -49,14 +46,14 @@ representation (`#/items/0`); percent-decoding belongs at the URI layer.
 
 | declaration | signature | what it is |
 | --- | --- | --- |
-| `parse` | `(input : bytes, lim : limits = default-limits) : div either<json-error, json>` | A complete document.  Trailing content other than whitespace is an error, so a body cannot smuggle a second document |
+| `parse` | `(input : bytes, lim : limits = default-limits) : div either<json-error, json>` | A complete document. Trailing content other than whitespace is an error, so a body cannot smuggle a second document |
 | `parse-string` | `(input : string, lim : limits = default-limits) : div either<json-error, json>` | |
 | `limits` | `struct { max-bytes; max-depth; max-members; max-string; duplicates }` | |
 | `default-limits` | `: limits` | 1 MiB, depth 64, 10 000 members, 65 536-character strings, `DuplicateReject` |
 | `duplicate-policy` | `type { DuplicateReject; DuplicateFirst; DuplicateLast }` | |
 | `json-error` | `struct { message; offset; line; column }` | |
 | `show` | `(e : json-error) : string` | `"… at line L, column C (byte N)"` |
-| `and-then` | `(r : either<e,a>, next : (a) -> <div\|f> either<e,b>) : <div\|f> either<e,b>` | Chain fallible steps.  Written so it composes with `with`: `with x <- p.and-then` reads as "let `x` be what `p` produced, and if `p` failed, return that failure" |
+| `and-then` | `(r : either<e,a>, next : (a) -> <div\|f> either<e,b>) : <div\|f> either<e,b>` | Chain fallible steps. Written so it composes with `with`: `with x <- p.and-then` reads as "let `x` be what `p` produced, and if `p` failed, return that failure" |
 
 ### Limits, and why each one is there
 
@@ -71,17 +68,17 @@ representation (`#/items/0`); percent-decoding belongs at the URI layer.
 
 ### Deliberate strictness
 
-* **Only integers.**  A fractional or exponent form is an error naming the
+- **Only integers.** A fractional or exponent form is an error naming the
   token, not a rounded value: a service that silently truncates a price is
   worse than one that rejects it.
-* **No leading zeros.**  RFC 8259 forbids them.  Accepting `01` where a
+- **No leading zeros.** RFC 8259 forbids them. Accepting `01` where a
   validator, a gateway or a signature check rejects it is a parser
   differential, and a parser differential in front of a database write is how
   requests get through checks meant to stop them.
-* **Duplicate keys are rejected by default**, because silently picking one is a
-  security-relevant surprise.  `DuplicateFirst` and `DuplicateLast` are
+- Duplicate keys are rejected by default, because silently picking one is a
+  security-relevant surprise. `DuplicateFirst` and `DuplicateLast` are
   available and have to be asked for.
-* **UTF-8 is validated up front.**  Inside strings, `\uXXXX` escapes are
+- **UTF-8 is validated up front.** Inside strings, `\uXXXX` escapes are
   decoded including surrogate pairs; an unpaired surrogate is an error.
 
 ## Complexity
@@ -98,7 +95,7 @@ representation (`#/items/0`); percent-decoding belongs at the URI layer.
 | UTF-8 validation | O(n), once, before parsing |
 
 Measured on this machine (AMD Ryzen 9 5950X, 32 threads, 126 GiB, Linux 7.0.1
-x86_64, Koka 3.2.7, `--release`, fastest of 3).  `n` is KiB of document moved,
+x86_64, Koka 3.2.7, `--release`, fastest of 3). `n` is KiB of document moved,
 so `units/s` reads as KiB/s:
 
 | what | n (KiB) | ms | units/s |
@@ -110,9 +107,9 @@ so `units/s` reads as KiB/s:
 | generate, array of 20k objects | 16 558 | 193 | 85 792 |
 | generate, flat object, 20k keys | 6 597 | 72 | 91 625 |
 
-Parsing runs at about 10 MiB/s and generation at about 80 MiB/s.  Parsing a
+Parsing runs at about 10 MiB/s and generation at about 80 MiB/s. Parsing a
 document a hundred times larger costs the same *per byte* — 9.8 against 10.1
-MiB/s — which is what O(n) means here, and is the point of the seen-key set.
+MiB/s. The seen-key set keeps duplicate detection on that O(n) curve.
 Checking each key against the members accumulated so far is quadratic instead:
 a 99 KB object of distinct keys (a tenth of `max-bytes`, and exactly at
 `max-members`) costs about four CPU-seconds that way, four seconds during which
@@ -174,38 +171,35 @@ fun main()
 
 ## Limits
 
-* **Numbers are integers only.**  `JsInt` holds an arbitrary-precision `:int`,
+- **Numbers are integers only.** `JsInt` holds an arbitrary-precision `:int`,
   which round-trips exactly where a float would not, and the parser refuses
-  `1.5` and `1e3` rather than rounding them.  A caller that genuinely needs
+  `1.5` and `1e3` rather than rounding them. A caller that genuinely needs
   floats cannot use this parser.
-* **`member` is a linear scan.**  Objects are association lists so that a
-  document echoed back is not reordered and output stays deterministic.  For a
+- **`member` is a linear scan.** Objects are association lists so that a
+  document echoed back is not reordered and output stays deterministic. For a
   large object with repeated indexed access, build a `hashmap` from
   `as-object`.
-* **Parsing is not incremental.**  `parse` wants the whole document.  A
+- **Parsing is not incremental.** `parse` wants the whole document. A
   request body has to be assembled first — which `http/server` does, under its
   own limits.
-* **`DuplicateLast` is O(members) per duplicate**, because it filters the
-  accumulated members.  The default policy rejects, so this only costs
+- `DuplicateLast` is O(members) per duplicate, because it filters the
+  accumulated members. The default policy rejects, so this only costs
   something for a caller that opted in.
-* **No pretty printing.**  `show` emits the compact form, members in the order
+- **No pretty printing.** `show` emits the compact form, members in the order
   they appear in the value, nothing sorted or reordered.
-* **`max-string` counts characters, `max-bytes` counts octets.**  That is
+- **`max-string` counts characters, `max-bytes` counts octets.** That is
   deliberate: counting continuation octets would shrink `max-string` to a
   quarter of its documented value for text that happens to be emoji.
-* **The whole document is validated as UTF-8 before parsing**, which is a
-  second pass over the input.  It is what makes the string scanner able to copy
+- The whole document is validated as UTF-8 before parsing, which is a
+  second pass over the input. It is what makes the string scanner able to copy
   multi-byte sequences through without re-checking them.
-* **Parsing runs at about 10 MiB/s**, which is an order of magnitude off a
-  tuned C parser.  Nothing here has needed more, and the limits bound what one
+- Parsing runs at about 10 MiB/s, which is an order of magnitude off a
+  tuned C parser. Nothing here has needed more, and the limits bound what one
   document can cost, but it is a real ceiling.
-* **The position lives in a handler, not in a threaded state record.**  That is
+- **The position lives in a handler, not in a threaded state record.** That is
   what lets the grammar read as a sequence of steps rather than a chain of
   `either` matches, and it costs about 10 ns per operation — roughly ten times
   a plain byte read — because Koka resolves a handler operation through the
   evidence vector and an indirect call, with no specialisation for a statically
-  known handler.  So no per-byte work crosses that boundary: the scanners take
-  the input and offset once, scan locally, and move the cursor once.  Measured
-  against the previous threaded-state parser this is 88% of its throughput on
-  array-heavy input and 125% on key-heavy input, the latter because run-copying
-  strings is a win the old one did not have.
+  known handler. So no per-byte work crosses that boundary: the scanners take
+  the input and offset once, scan locally, and move the cursor once.
