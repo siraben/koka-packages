@@ -78,6 +78,40 @@ fun clashing-stays-balanced( xs : list<int> ) : div bool
   val m2 = xs.foldl(m, fn(acc, x) if x % 2 == 0 then acc.remove(Clashing(x)) else acc)
   m.is-balanced && m.is-ordered && m2.is-balanced && m2.is-ordered
 
+// Entry-wise reference versions bypass split/join. Compare complete ordered
+// associations, not map equality (which would miss a reordered bucket).
+fun algebra-agrees( xs : list<int>, ys : list<int>, ?hash : int -> int ) : div bool
+  val a = xs.foldl(map/empty(), fn(m, k) m.insert(k, 2 * k + 1))
+  val b = ys.foldl(map/empty(), fn(m, k) m.insert(k, 3 * k - 7))
+  val before-a = a.list
+  val before-b = b.list
+  val combine = fn(x : int, y : int) x - y
+  val plain-union = a.union(b)
+  val u = a.union-with(b, combine)
+  val i = a.intersection-with(b, combine)
+  val d = a.difference(b)
+  val ref-union = before-b.foldl(a, fn(m, kv) m.insert-with(kv.fst, kv.snd, combine))
+  val ref-intersection = before-a.foldl(map/empty(), fn(m, kv) {
+    match b.lookup(kv.fst)
+      Nothing -> m
+      Just(right) -> m.insert(kv.fst, combine(kv.snd, right))
+  })
+  val ref-difference = before-a.filter(fn(kv) !b.contains(kv.fst))
+  plain-union.list == before-b.foldl(a, fn(m, kv) m.insert-with(kv.fst, kv.snd, fn(l, _r) l)).list &&
+    u.list == ref-union.list && i.list == ref-intersection.list && d.list == ref-difference &&
+    [plain-union, u, i, d].all(fn(m) m.is-balanced && m.is-ordered) &&
+    a.list == before-a && b.list == before-b
+
+struct labelled-key
+  tag : int
+  label : string
+
+fun labelled-key/hash( k : labelled-key ) : int
+  if k.tag < 100 then 0 else k.tag
+
+fun labelled-key/(==)( a : labelled-key, b : labelled-key ) : bool
+  a.tag == b.tag
+
 fun main()
   run-tests([
     group("basics", [
@@ -291,6 +325,62 @@ fun main()
       ),
     ]),
 
+    group("structural algebra", [
+      test("disjoint ordered and interleaved hashes, and skewed overlap in both directions", fn()
+        val xs = list(-512, -1)
+        val ys = list(0, 511).reverse
+        val small = [-256, -128, 256]
+        assert-true(algebra-agrees(xs, ys))
+        assert-true(algebra-agrees(ys, xs))
+        assert-true(algebra-agrees(xs.map(fn(x) 2 * x), xs.map(fn(x) 2 * x + 1)))
+        assert-true(algebra-agrees(xs, small))
+        assert-true(algebra-agrees(small, xs))
+        assert-true(algebra-agrees(xs, []))
+        assert-true(algebra-agrees([], xs))
+        assert-true(algebra-agrees(xs, xs.reverse))
+      ),
+      test("union and intersection retain left representatives and collision order", fn()
+        val a = map/hmap([(Labelled-key(7, "a7"), 70), (Labelled-key(1, "a1"), 10), (Labelled-key(4, "a4"), 40)])
+        val b = map/hmap([(Labelled-key(1, "b1"), 2), (Labelled-key(10, "b10"), 3),
+                          (Labelled-key(7, "b7"), 1), (Labelled-key(3, "b3"), 9)])
+        val u = a.union-with(b, fn(l, r) l - r)
+        val i = a.intersection-with(b, fn(l, r) (l, r))
+        val d = a.difference(b)
+        assert-equal(u.keys.map(fn(k) k.label), ["a7", "a1", "a4", "b10", "b3"])
+        assert-equal(u.values, [69, 8, 40, 3, 9])
+        assert-equal(i.keys.map(fn(k) k.label), ["a7", "a1"])
+        assert-equal(i.values, [(70, 1), (10, 2)])
+        assert-equal(d.keys.map(fn(k) k.label), ["a4"])
+        val folded = u.fold([], fn(acc, k, _v) Cons(k.label, acc)).reverse
+        assert-equal(folded, u.keys.map(fn(k) k.label))
+        assert-equal(a.values, [70, 10, 40])
+        assert-equal(b.values, [2, 3, 1, 9])
+
+        // The right tree now supplies the pivot, but not the key representative.
+        val wide = a.insert(Labelled-key(100, "a100"), 100).insert(Labelled-key(101, "a101"), 101)
+        assert-equal(wide.union(b).keys.map(fn(k) k.label),
+                     ["a7", "a1", "a4", "b10", "b3", "a100", "a101"])
+        assert-equal(wide.intersect(b).keys.map(fn(k) k.label), ["a7", "a1"])
+      ),
+      test("large signed hashes retain their full ordering", fn()
+        val wide = fn(x : int) x * 18446744073709551616
+        assert-true(algebra-agrees([-2, 0, 2, -1], [3, -2, -3, 2], ?hash = wide))
+      ),
+      test("deletion after split and join leaves source versions intact", fn()
+        val a = list(-256, 255).foldl(map/empty(), fn(m, k) m.insert(k, k))
+        val b = list(-250, 250).reverse.foldl(map/empty(), fn(m, k) m.insert(k * 2, k))
+        val u = a.union(b)
+        val i = a.intersect(b)
+        val d = u.difference(i)
+        val removed = d.keys.foldl(d, fn(m, k) m.remove(k))
+        assert-true(removed.is-empty)
+        assert-true(d.is-balanced && d.is-ordered)
+        assert-true(d.list == u.list.filter(fn(kv) !i.contains(kv.fst)))
+        assert-true(a.keys == list(-256, 255))
+        assert-true(b.keys == list(-250, 250).map(fn(k) k * 2))
+      ),
+    ]),
+
     group("equality", [
       test("same contents, different insertion order", fn()
         val a = map/hmap([(1,10), (2,20), (3,30)])
@@ -349,6 +439,14 @@ fun main()
       ),
       test("agrees with an association-list reference", fn()
         check(gen-list(gen-pair(gen-int(0, 50), gen-int())), ops-agree)
+      ),
+      test("algebra matches entry-wise reference with distinct and colliding hashes", fn()
+        val keys = gen-list(gen-int(-100, 100))
+        check(gen-pair(keys, keys), fn(p) {
+          algebra-agrees(p.fst, p.snd) &&
+            algebra-agrees(p.fst, p.snd, ?hash = fn(k) k / 4) &&
+            algebra-agrees(p.fst, p.snd, ?hash = fn(k) k % 3)
+        }, runs = 400, max-size = 100)
       ),
     ]),
   ])

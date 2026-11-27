@@ -12,7 +12,7 @@ dependencies = ["kktest"]
 [packages.hashmap]
 kind = "path"
 path = "../../hashmap"
-checksum = "sha256:b3e9ae66f99ce7dd5a45d20309a5b02e8493aa0e5877657d1008d493f9a83d55"
+checksum = "sha256:99690f896aa9db6b47fb6352fe6384b16ae3d30b3a804c15faf1f355850ac99a"
 dependencies = ["kktest"]
 
 [packages.kktest]

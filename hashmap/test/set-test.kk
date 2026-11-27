@@ -99,6 +99,17 @@ fun main()
         assert-equal(sorted(symmetric-difference(hset([1,2,3]), hset([2,3,4]))),
                      [1,4].show)
       ),
+      test("algebra preserves order within shared collision buckets", fn()
+        val collide = fn(_ : int) 0
+        val a = hset([7, 1, 4], ?hash = collide)
+        val b = hset([1, 10, 7, 3], ?hash = collide)
+        assert-equal(a.union(b, ?hash = collide).list, [7, 1, 4, 10, 3])
+        assert-equal(a.intersect(b, ?hash = collide).list, [7, 1])
+        assert-equal(a.difference(b, ?hash = collide).list, [4])
+        assert-equal(a.symmetric-difference(b, ?hash = collide).list, [4, 10, 3])
+        assert-equal(a.list, [7, 1, 4])
+        assert-equal(b.list, [1, 10, 7, 3])
+      ),
       test("subset", fn()
         assert-true(subset(hset([1,2]), hset([1,2,3])))
         assert-false(subset(hset([1,4]), hset([1,2,3])))

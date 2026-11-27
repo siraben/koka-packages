@@ -49,13 +49,13 @@ pub fun hset( xs : list<k>, ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hset
   xs.foldl(empty(), fn(acc, x) acc.insert(x))
 
 pub fun union( a : hset<k>, b : hset<k>, ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hset<k>
-  b.fold(a, fn(acc, x) acc.insert(x))
+  Hset(a.entries.map/union(b.entries))
 
 pub fun intersect( a : hset<k>, b : hset<k>, ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hset<k>
-  a.fold(empty(), fn(acc, x) if b.member(x) then acc.insert(x) else acc)
+  Hset(a.entries.map/intersect(b.entries))
 
 pub fun difference( a : hset<k>, b : hset<k>, ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hset<k>
-  a.fold(empty(), fn(acc, x) if b.member(x) then acc else acc.insert(x))
+  Hset(a.entries.map/difference(b.entries))
 
 pub fun symmetric-difference( a : hset<k>, b : hset<k>,
                               ?hash : k -> int, ?(==) : (k,k) -> bool )

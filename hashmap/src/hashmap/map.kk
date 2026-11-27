@@ -47,15 +47,8 @@
    only the path from the root to the changed node -- O(log n) nodes -- and
    shares the rest.
 
-   It does **not** currently reuse those nodes in place, even for a uniquely
-   referenced map.  Koka's reuse analysis is intra-procedural: `insert-go`
-   matches the `Bin` and acquires a reuse token, but the node is rebuilt
-   inside `balance`, and the token is dropped at the call boundary -- visible
-   as `kk_reuse_drop` in the generated `hashmap_map.c`.  Every insert
-   therefore allocates a fresh path of O(log n) nodes.  Inlining the rebuild
-   into `insert-go` would let the token through; until that is done and
-   re-checked against the generated C, this is a known cost and not a
-   guarantee.
+   `insert-go` rebuilds non-rotating nodes in the arm that matched them so
+   Koka can reuse uniquely owned nodes without changing persistent semantics.
 */
 module hashmap/map
 
@@ -383,6 +376,57 @@ pub fun filter-map( m : hmap<k,v>, f : (k, v) -> maybe<v2>,
 // combining
 // ----------------------------------------------------------------------------
 
+// Join ordered subtrees around an entire bucket. Unlike `balance`, `link`
+// accepts arbitrarily different weights: it descends the heavier spine until
+// the weights fit, then balances the nodes it passed on the way back.
+fun link( h : int, b : list<(k,v)>, l : hmap<k,v>, r : hmap<k,v> ) : div hmap<k,v>
+  val ls = l.weight
+  val rs = r.weight
+  if ls + rs > 1 then
+    match l
+      Bin(_, _, lh, lb, ll, lr) | ls > delta * rs ->
+        return balance(lh, lb, ll, link(h, b, lr, r))
+      _ -> ()
+    match r
+      Bin(_, _, rh, rb, rl, rr) | rs > delta * ls ->
+        return balance(rh, rb, link(h, b, l, rl), rr)
+      _ -> ()
+  bin(h, b, l, r)
+
+// Join ordered subtrees with no pivot bucket. Use `glue` only once the
+// weights fit, so removing an extreme bucket needs at most local rotations.
+fun merge( l : hmap<k,v>, r : hmap<k,v> ) : div hmap<k,v>
+  match (l, r)
+    (Tip, _) -> r
+    (_, Tip) -> l
+    (Bin(_, ls, lh, lb, ll, lr), Bin(_, rs, rh, rb, rl, rr)) ->
+      if ls > delta * rs then balance(lh, lb, ll, merge(lr, r))
+      elif rs > delta * ls then balance(rh, rb, merge(l, rl), rr)
+      else glue(l, r)
+
+fun link-bucket( h : int, b : list<(k,v)>, l : hmap<k,v>, r : hmap<k,v> ) : div hmap<k,v>
+  if b.is-nil then merge(l, r) else link(h, b, l, r)
+
+// Partition around a stored hash, not an individual key. An empty middle
+// bucket means the hash was absent.
+fun split-hash( t : hmap<k,v>, h : int ) : div (hmap<k,v>, list<(k,v)>, hmap<k,v>)
+  match t
+    Tip -> (Tip, [], Tip)
+    Bin(_, _, th, b, l, r) ->
+      if h < th then
+        val (lo, hit, hi) = split-hash(l, h)
+        (lo, hit, link(th, b, hi, r))
+      elif h > th then
+        val (lo, hit, hi) = split-hash(r, h)
+        (link(th, b, l, lo), hit, hi)
+      else (l, b, r)
+
+// For a small batch against a much larger tree, point operations avoid the
+// temporary trees created by splitting. Count entries on the small side to
+// bound the batch even when they all collide.
+fun small-batch( small : hmap<k,v1>, large : hmap<k,v2> ) : bool
+  small.size <= 32 && 16 * small.weight <= large.weight
+
 // Left-biased union: values from `a` win when a key occurs in both maps.
 pub fun union( a : hmap<k,v>, b : hmap<k,v>,
                ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hmap<k,v>
@@ -391,9 +435,29 @@ pub fun union( a : hmap<k,v>, b : hmap<k,v>,
 // Combine matching values as `combine(left, right)`.
 pub fun union-with( a : hmap<k,v>, b : hmap<k,v>, combine : (v, v) -> v,
                     ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hmap<k,v>
-  b.fold(a, fn(acc, k, right) {
-    acc.insert-with(k, right, fn(left, right2) combine(left, right2))
-  })
+  if small-batch(b, a) then
+    b.fold(a, fn(acc, k, v) acc.insert-with(k, v, combine))
+  else union-go(a, b, combine)
+
+// Choose pivots by distinct hash count; preserve operand order when merging
+// equal-hash buckets, regardless of the pivot side.
+fun union-go( a : hmap<k,v>, b : hmap<k,v>, combine : (v, v) -> v,
+              ?(==) : (k,k) -> bool ) : div hmap<k,v>
+  match (a, b)
+    (Tip, _) -> b
+    (_, Tip) -> a
+    (Bin(_, aw, ah, ab, al, ar), Bin(_, bw, bh, bb, bl, br)) ->
+      if aw <= bw then
+        val (lo, hit, hi) = split-hash(b, ah)
+        link(ah, bucket-union(ab, hit, combine), union-go(al, lo, combine), union-go(ar, hi, combine))
+      else
+        val (lo, hit, hi) = split-hash(a, bh)
+        link(bh, bucket-union(hit, bb, combine), union-go(lo, bl, combine), union-go(hi, br, combine))
+
+fun bucket-union( a : list<(k,v)>, b : list<(k,v)>, combine : (v, v) -> v,
+                  ?(==) : (k,k) -> bool ) : div list<(k,v)>
+  if a.is-nil then b
+  else b.foldl(a, fn(acc, kv) bucket-insert(acc, kv.fst, kv.snd, combine))
 
 // Left values whose keys occur in both maps.
 pub fun intersect( a : hmap<k,v>, b : hmap<k,v2>,
@@ -404,16 +468,65 @@ pub fun intersection-with( a : hmap<k,v1>, b : hmap<k,v2>,
                            combine : (v1, v2) -> v3,
                            ?hash : k -> int, ?(==) : (k,k) -> bool )
                          : div hmap<k,v3>
-  a.fold(Tip, fn(acc, k, left) {
-    match b.lookup(k)
-      Nothing -> acc
-      Just(right) -> acc.insert(k, combine(left, right))
-  })
+  if small-batch(a, b) then
+    a.fold(Tip, fn(acc, k, left) {
+      match b.lookup(k)
+        Nothing -> acc
+        Just(right) -> acc.insert(k, combine(left, right))
+    })
+  else intersection-go(a, b, combine)
+
+fun intersection-go( a : hmap<k,v1>, b : hmap<k,v2>, combine : (v1, v2) -> v3,
+                     ?(==) : (k,k) -> bool ) : div hmap<k,v3>
+  match (a, b)
+    (Tip, _) -> Tip
+    (_, Tip) -> Tip
+    (Bin(_, aw, ah, ab, al, ar), Bin(_, bw, bh, bb, bl, br)) ->
+      if aw <= bw then
+        val (lo, hit, hi) = split-hash(b, ah)
+        link-bucket(ah, bucket-intersection(ab, hit, combine),
+                    intersection-go(al, lo, combine), intersection-go(ar, hi, combine))
+      else
+        val (lo, hit, hi) = split-hash(a, bh)
+        link-bucket(bh, bucket-intersection(hit, bb, combine),
+                    intersection-go(lo, bl, combine), intersection-go(hi, br, combine))
+
+fun bucket-intersection( a : list<(k,v1)>, b : list<(k,v2)>, combine : (v1, v2) -> v3,
+                         ?(==) : (k,k) -> bool ) : div list<(k,v3)>
+  match (a, b)
+    (Nil, _) -> []
+    (_, Nil) -> []
+    (Cons((key, left), rest), _) ->
+      match bucket-lookup(b, key)
+        Just(right) -> Cons((key, combine(left, right)), bucket-intersection(rest, b, combine))
+        Nothing -> bucket-intersection(rest, b, combine)
 
 // Remove every key present in `b`.
 pub fun difference( a : hmap<k,v>, b : hmap<k,v2>,
                     ?hash : k -> int, ?(==) : (k,k) -> bool ) : div hmap<k,v>
-  b.fold(a, fn(acc, k, _v) acc.remove(k))
+  if small-batch(b, a) then b.fold(a, fn(acc, k, _v) acc.remove(k))
+  else difference-go(a, b)
+
+fun difference-go( a : hmap<k,v>, b : hmap<k,v2>, ?(==) : (k,k) -> bool ) : div hmap<k,v>
+  match (a, b)
+    (Tip, _) -> Tip
+    (_, Tip) -> a
+    (Bin(_, aw, ah, ab, al, ar), Bin(_, bw, bh, bb, bl, br)) ->
+      if aw <= bw then
+        val (lo, hit, hi) = split-hash(b, ah)
+        link-bucket(ah, bucket-difference(ab, hit), difference-go(al, lo), difference-go(ar, hi))
+      else
+        val (lo, hit, hi) = split-hash(a, bh)
+        link-bucket(bh, bucket-difference(hit, bb), difference-go(lo, bl), difference-go(hi, br))
+
+fun bucket-difference( a : list<(k,v)>, b : list<(k,v2)>, ?(==) : (k,k) -> bool ) : div list<(k,v)>
+  match (a, b)
+    (Nil, _) -> []
+    (_, Nil) -> a
+    (_, Cons((key, _), Nil)) -> bucket-remove(a, key)
+    (Cons(kv, rest), _) ->
+      if bucket-lookup(b, kv.fst).is-just then bucket-difference(rest, b)
+      else Cons(kv, bucket-difference(rest, b))
 
 // ----------------------------------------------------------------------------
 // equality

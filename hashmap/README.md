@@ -80,62 +80,50 @@ and two keys hashing to 0, and the tree is a root with a two-entry child and no
 right sibling. `rotate-right` cannot change that entry-count relation.
 `map-test.kk` checks the node-count invariant under a colliding hash.
 
-The second count costs one word per node — 48 bytes to 56 — which is visible
-in the lookup rows of the table below.
-
 ### What a key type must supply
 
 `?hash : k -> int` and `?(==) : (k,k) -> bool`, with the usual requirement:
 
 > if `a == b` then `hash(a) == hash(b)`
 
-A hash need not be non-negative and need not be well distributed for the map to
-be *correct*. Poor distribution only degrades a lookup within one bucket to a
-linear scan of that bucket.
+Use the same hash and equality for the lifetime of a map and for both operands
+of a combining operation. Bulk algebra compares the hashes already stored in
+the operands. A hash may be negative or larger than a machine word. Poor
+distribution makes lookups scan longer buckets but does not change which keys
+match.
 
 ## Complexity
 
+Let `n` be the number of entries and `d` the number of distinct hashes. For
+lookups, `b` is the length of the matching bucket; for updates it counts the
+entries in all rebuilt buckets, which are traversed to maintain entry counts.
+
 | operation | cost |
 | --- | --- |
-| `lookup`, `contains`, `get` | O(log n) + O(bucket) |
-| `insert`, `insert-with`, `remove` | O(log n) + O(bucket), rebuilding O(log n) nodes |
-| `update` | O(log n) for the lookup plus O(log n) for the insert |
+| `lookup`, `contains`, `get` | O(log(d + 1) + b) |
+| `insert`, `insert-with`, `remove` | O(log(d + 1) + b), rebuilding O(log(d + 1)) nodes |
+| `update` | A lookup and, if the key exists, an insert |
 | `size`, `is-empty` | O(1) |
 | `list`, `keys`, `values`, `foreach`, `fold`, `map`, `map-with-key` | O(n) |
-| `filter`, `filter-map`, `hmap` | O(n log n) — every surviving entry is reinserted |
-| map `union`, `union-with`, `difference` | O(m log(n+m)) |
-| map `intersect`, `intersection-with` | O(n log m) |
-| `(==)` | O(n log n) |
-| `union`, `difference` (sets) | O(m log(n+m)) |
-| `intersect`, `subset` (sets) | O(m log n) |
+| `filter`, `filter-map`, `hmap` | O(n log n) with no collisions — every surviving entry is reinserted |
+| map/set `union`, `union-with`, `intersect`, `intersection-with`, `difference` | See below |
+| `(==)` | O(n log n) with no collisions |
+| `subset` (sets) | One membership test per element of the prospective subset, stopping at the first miss |
 
-Measured on this machine (AMD Ryzen 9 5950X, 32 threads, 126 GiB, Linux 7.0.1
-x86_64, Koka 3.2.7, `--release`, fastest of 3). Every row does the same
-524 288 operations, split into as many repetitions of the stated map size as it
-takes, so `units/s` is directly comparable down the column:
+Bulk algebra splits the larger subtree at a hash from the smaller subtree,
+recurses on the two ranges, then joins the results. It can share subtrees
+without visiting their keys. For `p <= q` distinct hashes, the split/join tree
+work is O(p log(q/p + 1)) when bucket processing takes constant time. With
+collisions, rebuilding a node also counts the entries in its bucket, and
+resolving a match between two buckets uses key equality, not just hash
+comparison. A small batch in a heavily skewed operation may instead use point
+operations to avoid building temporary split trees.
 
-| what | n | ms | units/s |
-| --- | ---: | ---: | ---: |
-| insert (map of 1k) | 524 288 | 158 | 3 318 278 |
-| insert (map of 4k) | 524 288 | 200 | 2 621 440 |
-| insert (map of 16k) | 524 288 | 242 | 2 166 479 |
-| lookup (map of 1k) | 524 288 | 56 | 9 362 285 |
-| lookup (map of 4k) | 524 288 | 63 | 8 322 031 |
-| lookup (map of 16k) | 524 288 | 71 | 7 384 338 |
-| remove (map of 1k) | 524 288 | 132 | 3 971 878 |
-| remove (map of 16k) | 524 288 | 187 | 2 803 679 |
-| set `union`, 8k into 8k (n = inserts) | 256 000 | 131 | 1 954 198 |
-| set `intersect`, 8k and 8k | 256 000 | 106 | 2 415 094 |
-
-Sixteen times as many entries costs 1.5x per insert and 1.3x per lookup. A
-flat column would have meant the tree was not being walked at all; a 16x column
-would have meant it was a list.
-
-A node carries a node count as well as an entry count, so it is 56 bytes rather
-than 48 — about a word per node of cache, spent on a balance invariant that a
-rotation can actually restore.
-
-Reproduce with `./run-benchmarks.sh hashmap` from the repository root.
+Run `./run-benchmarks.sh hashmap` from the repository root for point operations
+at three sizes and map/set algebra on prebuilt operands. Algebra rows count
+whole calls at the sizes shown; the workloads include overlap, disjoint hash
+ranges, interleaved disjoint keys, skew in both directions, and forced
+collisions. Algebra checksums also cover the result's traversal order.
 
 ### Across languages
 
@@ -185,27 +173,16 @@ fun main()
   operations and a given `hash`, but it is not insertion order and not
   key order, and it changes if the `hash` function changes. Do not rely on it
   for output a user sees — sort explicitly.
-- **No in-place reuse, even for a uniquely referenced map.** Koka's reuse
-  analysis is intra-procedural: `insert-go` matches the `Bin` and acquires a
-  reuse token, but the node is rebuilt inside `balance`, and the token is
-  dropped at the call boundary — visible as `kk_reuse_drop` in the generated
-  `hashmap_map.c`. Every insert therefore allocates a fresh path of O(log n)
-  nodes. Inlining the rebuild into `insert-go` would let the token through;
-  until that is done *and re-checked against the generated C*, this is a known
-  cost and not a guarantee.
-- **A bad hash degrades to a linear scan of one bucket.** Correctness is
-  unaffected; a key type whose `hash` returns a constant turns every operation
-  into O(n).
-- **Every operation carries `div`.** The tree walks are recursive and the
-  termination checker cannot bound them, so `div` appears in the row of every
-  caller.
-- `filter` and `hmap` rebuild from scratch, which is O(n log n) rather than
-  the O(n) a structural rebuild could manage. `filter-map` and the map/set
-  combining operations similarly favor persistent composition over a
-  specialized linear tree merge.
-- **Map algebra is defined by keys, not iteration order.** `union` is
-  left-biased; `union-with` calls `combine(left, right)`. `intersect` retains
-  the left value, while `intersection-with` makes both sides explicit.
+- **A bad hash can put every entry in one bucket.** This makes a lookup
+  linear and can make algebra quadratic in the number of entries.
+- `filter`, `filter-map`, and `hmap` reinsert entries rather than working on
+  the tree directly.
+- **Map algebra compares keys within equal-hash buckets.** `union` is
+  left-biased; `union-with` calls `combine(left, right)`. Both keep left keys
+  in their existing bucket order, then append right-only keys in their order.
+  `intersect` keeps the left key and value; `intersection-with` keeps the left
+  key and calls `combine(left, right)`. Intersection and difference preserve
+  the order of the surviving left keys.
 - **`map` changes only the values.** Changing keys would change hashes and
   therefore the tree, so it would have to rebuild; that is `hmap(m.list.map(..))`
   and is left explicit.
