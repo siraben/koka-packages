@@ -42,6 +42,7 @@ module http/message
 
 import bytes/bytes
 import strbuilder/strbuilder
+import std/core/sslice
 
 extern import
   c file "message-inline.c"
@@ -290,16 +291,16 @@ fun parse-headers( lines : list<string>, acc : list<(string,string)>, n : int, l
         Left(Parse-error(400, "obsolete header line folding"))
       elif n >= lim.max-headers then
         Left(Parse-error(431, "too many headers"))
-      else match l.split(":")
-        Cons(name, Cons(v, more)) ->
-          val value = (Cons(v, more)).join(":").trim
-          val key   = name.to-lower
+      else match l.find(":")
+        Just(delimiter) ->
+          val value = delimiter.after.string.trim
+          val key   = delimiter.before.string.to-lower
           // No space is allowed between the name and the colon, and the name
           // must be a token -- `Foo : x` and `Foo\x00: x` are both refused.
           if !key.is-token then Left(Parse-error(400, "malformed header name"))
           elif value.has-control then Left(Parse-error(400, "malformed header value"))
           else parse-headers(rest, Cons((key, value), acc), n + 1, lim)
-        _ -> Left(Parse-error(400, "malformed header"))
+        Nothing -> Left(Parse-error(400, "malformed header"))
 
 // RFC 9110 `token`: visible ASCII minus the separators.
 pub fun is-token( s : string ) : bool

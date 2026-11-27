@@ -28,7 +28,9 @@ pub struct route<e>
 
 pub fun route( method : string, pattern : string,
                run : (request, params) -> e response ) : route<e>
-  Route(method.to-upper, pattern, run)
+  // Keep canonical methods without allocating another string.
+  val upper = if method.list.any(fn(c) c >= 'a' && c <= 'z') then method.to-upper else method
+  Route(upper, pattern, run)
 
 pub type match-result<e>
   Matched( run : (request, params) -> e response, params : params )
