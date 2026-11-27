@@ -36,7 +36,7 @@ fun records( n : int ) : div json
 fun flat-object( n : int ) : div json
   JsObject(list(0, n - 1).map(fn(i) ("key-" ++ i.show, JsInt(i))))
 
-fun parse-loop( doc : bytes, reps : int ) : io int
+fun parse-loop( doc : bytes/bytes/bytes, reps : int ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= reps then seen
     else
@@ -60,9 +60,9 @@ fun main()
   val small-v = records(200)                 // ~10 KiB
   val large-v = records(20000)               // ~1 MiB
   val flat-v  = flat-object(20000)
-  val small-d = bytes(small-v.show)
-  val large-d = bytes(large-v.show)
-  val flat-d  = bytes(flat-v.show)
+  val small-d = from-string(small-v.show)
+  val large-d = from-string(large-v.show)
+  val flat-d  = from-string(flat-v.show)
   report("json", [
     measure("parse, array of 200 objects (n = KiB)",
             kib(small-d.length * 2000), fn() kib(parse-loop(small-d, 2000))),

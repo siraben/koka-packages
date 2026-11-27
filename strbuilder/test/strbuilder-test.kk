@@ -87,7 +87,7 @@ fun main()
         assert-equal(b.append("y").finish, "y")
       ),
       test("bytes pass through unchanged", fn()
-        val b = strbuilder().append("a").append-bytes(bytes("bc"))
+        val b = strbuilder().append("a").append-bytes(from-string("bc"))
         assert-equal(b.finish, "abc")
       ),
       test("reserve preserves contents", fn()
@@ -95,14 +95,14 @@ fun main()
       ),
       test("checked finish rejects invalid appended bytes", fn()
         assert-true(strbuilder().append("ok").finish-checked == Just("ok"))
-        assert-true(strbuilder().append-bytes(bytes([0x80])).finish-checked.is-nothing)
+        assert-true(strbuilder().append-bytes(from-list([0x80])).finish-checked.is-nothing)
       ),
       test("finish-bytes avoids the decode", fn()
-        assert-true(strbuilder().append("hé").finish-bytes == bytes("hé"))
+        assert-true(strbuilder().append("hé").finish-bytes == from-string("hé"))
       ),
       test("build helper", fn()
         assert-equal(build(fn(b) b.append("a").append("b")), "ab")
-        assert-true(build-bytes(fn(b) b.append("a").append("b")) == bytes("ab"))
+        assert-true(build-bytes(fn(b) b.append("a").append("b")) == from-string("ab"))
       ),
     ]),
 

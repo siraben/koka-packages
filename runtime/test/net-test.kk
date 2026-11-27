@@ -18,7 +18,7 @@ fun events( l : ref<global, list<string>> ) : io list<string>
 // Index of `needle` in `hay`, or -1.  (`index-of` in scope is ambiguous
 // between the bytes and list versions.)
 fun position-of( hay : string, needle : string ) : div int
-  match bytes(hay).bytes/index-of(bytes(needle))
+  match from-string(hay).bytes/index-of(from-string(needle))
     Just(i) -> i
     Nothing -> -1
 

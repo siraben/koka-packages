@@ -12,7 +12,7 @@ fun requested-work() : ndet int
     Nil -> 1
 
 fun one-repetition() : div int
-  val chunk = bytes("0123456789")
+  val chunk = from-string("0123456789")
   var out := builder-empty(output-size)
   var i := 0
   while { i < appends-per-repetition }

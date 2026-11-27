@@ -16,7 +16,7 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KOKA="${KOKA:-$here/../kk}"
+KOKA="${KOKA:-koka}"
 FLAGS="${KOKA_BENCH_FLAGS:--v0}"
 
 # Same order as run-tests.sh: dependency order, so a package that fails to
@@ -33,9 +33,9 @@ cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo 2>/dev/null | head 
 [ -n "$cpu" ] || cpu="$(uname -p 2>/dev/null || echo unknown)"
 cores="$(nproc 2>/dev/null || echo '?')"
 mem="$(awk '/^MemTotal:/ {printf "%.0f GiB", $2/1048576}' /proc/meminfo 2>/dev/null)"
-# `kk` runs the compiler inside `nix develop`, which prints a banner of its own
-# first, so pick the line that actually names the compiler rather than the
-# first line of output.
+# Report the CPU mask inherited by the measured processes on Linux.
+affinity="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status 2>/dev/null || true)"
+# Ignore any banner printed by a custom KOKA wrapper.
 kokaver="$("$KOKA" --version 2>/dev/null | grep -m1 -E '^Koka [0-9]')"
 
 echo "# koka-packages benchmarks"
@@ -43,6 +43,7 @@ echo
 echo "| | |"
 echo "| ---------- | ------------------------------------------------ |"
 echo "| machine    | ${cpu} (${cores} threads), ${mem:-unknown} RAM |"
+echo "| CPU affinity | ${affinity:-unknown} |"
 echo "| os         | $(uname -s) $(uname -r) $(uname -m) |"
 echo "| compiler   | ${kokaver:-unknown} |"
 echo "| build      | --release (-O2), fastest of 3 runs per row |"

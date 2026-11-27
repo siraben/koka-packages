@@ -87,16 +87,22 @@ pub fun unsafe-bytes-raw( b : bytes ) : any
 pub val bytes-empty : bytes = Bytes(prim-empty())
 
 // UTF-8 encoding of `s`.  Always succeeds.
-pub fun string/bytes( s : string ) : bytes
+pub fun from-string( s : string ) : bytes
   Bytes(prim-of-string(s))
+
+pub fun string/bytes( s : string ) : bytes
+  from-string(s)
 
 // A sequence of `n` copies of `b` (0..255; other values are taken modulo 256).
 pub fun replicate( b : int, n : int ) : bytes
   Bytes(prim-replicate(b.int32, n.ssize_t))
 
 // From a list of octets (0..255; other values are taken modulo 256).
-pub fun list/bytes( xs : list<int> ) : bytes
+pub fun from-list( xs : list<int> ) : bytes
   xs.foldl(builder-empty(), fn(acc, x) acc.snoc-byte(x)).finish
+
+pub fun list/bytes( xs : list<int> ) : bytes
+  from-list(xs)
 
 // ----------------------------------------------------------------------------
 // inspection

@@ -1,11 +1,8 @@
 # koka-packages
 
-Foundational Koka libraries for the Milestone-4 reference service. Each
-directory is a separate package with its own `koka.toml`, its own `README.md`,
-its own tests and its own benchmark; they depend on each other by path.
-
-Everything here is used by the reference service. Each package README defines
-its supported scope and deliberate boundaries.
+Koka libraries for data processing, native I/O, and network services. Each
+package has its own manifest, README, tests, and benchmark. Dependencies
+between packages are resolved by path.
 
 | package | what it is | README |
 | --- | --- | --- |
@@ -23,19 +20,18 @@ its supported scope and deliberate boundaries.
 
 `koka-examples/notes-service` puts them together.
 
-The [maturity audit](MATURITY_AUDIT.md) records what was checked, what was
-implemented, the verification result, and the deliberate boundary of every
-package.
-
 ## Building and testing
 
-These need the compiler from the sibling `koka` checkout, which provides the
-project commands and the `[native]` support they rely on:
+Use the [Koka compiler fork](https://github.com/siraben/koka) based on Koka
+v3.2.9. It provides project commands and `[native]` support not available in
+the upstream release.
+With the fork checked out alongside this repository, the Nix user shell supplies
+Koka, a C compiler, pkg-config, libuv, and SQLite:
 
 ```sh
-../../kk build       # inside a package directory
-../../kk test --locked
-./run-tests.sh       # every package, in dependency order
+nix develop ../koka#user
+./run-tests.sh                 # every package, in dependency order
+(cd bytes && koka build --locked)
 ```
 
 The repository scripts use `--locked`; a normal verification run never
@@ -60,6 +56,7 @@ Every package has a `bench/` directory holding a small executable project whose
 ```sh
 ./run-benchmarks.sh              # every package, same order as run-tests.sh
 ./run-benchmarks.sh bytes json   # named packages only
+taskset -c 2 ./run-benchmarks.sh bytes json  # Linux; choose an allowed CPU
 ```
 
 Benchmarks build with `--release` (-O2, no debug info); `run-tests.sh`
@@ -126,6 +123,10 @@ close a socket at its first read. Inside a task, use
 `with-connection` wrappers built on them), which release when the task really
 ends. `finally` is still correct inside a task for regions that do not
 suspend.
+
+**Byte sequences.** The `bytes` package's type is `bytes/bytes/bytes`, distinct
+from Koka's `std/core/types/bytes`. Use `from-string` and `from-list` to
+construct package values without relying on conversion overload resolution.
 
 **No sentinels for absence.** A missing value is a `maybe`, not a `-1`, a `0`
 or an empty string. Consume a `maybe` by matching on it instead of asking

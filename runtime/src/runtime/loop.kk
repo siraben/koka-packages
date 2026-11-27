@@ -30,7 +30,7 @@ pub struct completion
   // that ever sees the completion -- so the caller already knows, and tagging
   // it would only add a branch at each use site that no input can reach.
   value   : int
-  data    : bytes
+  data    : bytes/bytes/bytes
   text    : string
 
 // Why a request failed.  Kept as a value rather than folded into a message:
@@ -151,7 +151,7 @@ pub fun arm-accept( listener : int, request : int ) : io int
 pub fun arm-read( stream : int, request : int, max : int ) : io int
   prim-read(stream.int64, request.int64, max.int64).int
 
-pub fun arm-write( stream : int, request : int, data : bytes ) : io int
+pub fun arm-write( stream : int, request : int, data : bytes/bytes/bytes ) : io int
   prim-write(stream.int64, request.int64, data.unsafe-bytes-raw).int
 
 pub fun arm-resolve( host : string, request : int ) : io int

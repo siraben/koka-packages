@@ -102,7 +102,7 @@ pub fun with-connection( host : string, port : int,
 
 // Read at most `max` octets.  An empty result means the peer closed the
 // stream.  Bounded by construction: there is no unbounded read.
-pub fun read( s : socket, max : int = 65536 ) : <async|io> bytes
+pub fun read( s : socket, max : int = 65536 ) : <async|io> bytes/bytes/bytes
   val req = fresh-request()
   check-uv(arm-read(s.id, req, max), "cannot read")
   val c = await(req)
@@ -112,7 +112,7 @@ pub fun read( s : socket, max : int = 65536 ) : <async|io> bytes
 
 // Read with a deadline.  `Nothing` means the deadline passed; an empty result
 // means end of stream.
-pub fun read-within( s : socket, ms : int, max : int = 65536 ) : <async|io> maybe<bytes>
+pub fun read-within( s : socket, ms : int, max : int = 65536 ) : <async|io> maybe<bytes/bytes/bytes>
   val req = fresh-request()
   check-uv(arm-read(s.id, req, max), "cannot read")
   match await-within(req, ms)
@@ -126,7 +126,7 @@ pub fun read-within( s : socket, ms : int, max : int = 65536 ) : <async|io> mayb
 
 // Write everything.  libuv queues the whole buffer, so a partial write is not
 // something the caller has to handle.
-pub fun write( s : socket, data : bytes ) : <async|io> ()
+pub fun write( s : socket, data : bytes/bytes/bytes ) : <async|io> ()
   if data.is-empty then ()
   else
     val req = fresh-request()
@@ -137,7 +137,7 @@ pub fun write( s : socket, data : bytes ) : <async|io> ()
       Nothing -> ()
 
 pub fun write-string( s : socket, text : string ) : <async|io> ()
-  s.write(bytes(text))
+  s.write(from-string(text))
 
 // ----------------------------------------------------------------------------
 // closing

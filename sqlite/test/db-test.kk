@@ -95,7 +95,7 @@ fun main()
         mem fn(d)
           d.execute("CREATE TABLE t (i INTEGER, s TEXT, b BLOB, n INTEGER)")
           d.run("INSERT INTO t VALUES (?, ?, ?, ?)",
-                [SqlInt(-5), SqlText("héllo"), SqlBlob(bytes([0,255,10])), SqlNull])
+                [SqlInt(-5), SqlText("héllo"), SqlBlob(from-list([0,255,10])), SqlNull])
           val r = d.query-one("SELECT i, s, b, n FROM t").default(Row([],[]))
           assert-equal(r.int-at("i").default(0), -5)
           assert-equal(r.text-at("s").default(""), "héllo")

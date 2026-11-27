@@ -44,7 +44,7 @@ pub type value
   SqlNull
   SqlInt( v : int )
   SqlText( v : string )
-  SqlBlob( v : bytes )
+  SqlBlob( v : bytes/bytes/bytes )
 
 pub fun value/show( v : value ) : string
   match v

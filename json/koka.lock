@@ -6,23 +6,23 @@ koka = ">=3.2,<4"
 [packages.bytes]
 kind = "path"
 path = "../bytes"
-checksum = "sha256:32e0d41d3fa1ad657dab4417b34b00666fcbdd2c36bff474fff755f26a0f7a9b"
+checksum = "sha256:e7c70463d6085d55b1f5b3c152d3340dc94c6ca168cd69be00eaec0dcb4e1772"
 dependencies = ["kktest"]
 
 [packages.hashmap]
 kind = "path"
 path = "../hashmap"
-checksum = "sha256:35bbd8bcc6a1f50eddd8332171883eb742c22c9bfd2486c1f881c1f21c894ccf"
+checksum = "sha256:b3e9ae66f99ce7dd5a45d20309a5b02e8493aa0e5877657d1008d493f9a83d55"
 dependencies = ["kktest"]
 
 [packages.kktest]
 kind = "path"
 path = "../kktest"
-checksum = "sha256:2666b82481b230a478e8a4dd0ceecd18fea4acf1e1d82cc2313121e205167c13"
+checksum = "sha256:209df199a63d426957da0c6a726ec2168b27fb3bf24fc8b97d8688f34e7e51cc"
 dependencies = []
 
 [packages.strbuilder]
 kind = "path"
 path = "../strbuilder"
-checksum = "sha256:d9ce54722521e1bab451b940b29e6b6a0ba90753417aa18f5aaf5361e0906839"
+checksum = "sha256:23946ba9b7a9258a97285bd66e67bba78a8d8ccf91c27988acd6a3bac3e0944d"
 dependencies = ["bytes", "kktest"]

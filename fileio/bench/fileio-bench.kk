@@ -20,7 +20,7 @@ import kktest/bench
 import bytes/bytes
 import fileio/file
 
-val payload-one-mib : bytes = bytes/replicate(65, 1024 * 1024)
+val payload-one-mib : bytes/bytes/bytes = bytes/replicate(65, 1024 * 1024)
 
 fun scratch( name : string ) : string
   "/tmp/kk-fileio-bench-" ++ name
@@ -39,7 +39,7 @@ fun write-loop( path : string, reps : int, mib : int ) : io int
 fun seed( path : string, mib : int ) : io ()
   write-file(path, build-payload(mib, builder-empty(mib * 1024 * 1024)))
 
-fun build-payload( mib : int, acc : builder ) : io bytes
+fun build-payload( mib : int, acc : builder ) : io bytes/bytes/bytes
   if mib <= 0 then acc.finish else build-payload(mib - 1, acc.snoc(payload-one-mib))
 
 fun read-only-loop( path : string, reps : int ) : io int
@@ -58,7 +58,7 @@ fun stream-loop( path : string, reps : int, chunk : int ) : io int
       go(i + 1, seen + !counted)
   go(0, 0)
 
-fun replace-loop( path : string, reps : int, data : bytes ) : io int
+fun replace-loop( path : string, reps : int, data : bytes/bytes/bytes ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= reps then seen
     else
@@ -76,7 +76,7 @@ fun main()
   val one = scratch("1m.dat")
   val eight = scratch("8m.dat")
   val small = scratch("small.dat")
-  write-file(small, bytes("x".repeat(4096)))
+  write-file(small, from-string("x".repeat(4096)))
   seed(one, 1)
   seed(eight, 8)
   val rows = [
@@ -88,7 +88,7 @@ fun main()
     measure("stream 8 MiB in 4 KiB chunks (n=MiB)", 64, fn() stream-loop(eight, 8, 4096) / (1024 * 1024)),
     measure("open + close a handle",             20000, fn() open-close-loop(small, 20000)),
     measure("write-file, 4 KiB",                  5000, fn() replace-through-write(small, 5000)),
-    measure("replace-file, 4 KiB (fsync+rename)",  500, fn() replace-loop(small, 500, bytes("x".repeat(4096))) / 4096),
+    measure("replace-file, 4 KiB (fsync+rename)",  500, fn() replace-loop(small, 500, from-string("x".repeat(4096))) / 4096),
   ]
   remove(one)
   remove(eight)
@@ -98,7 +98,7 @@ fun main()
 // The same 4 KiB payload as `replace-loop`, without the fsync and the rename,
 // so the two rows differ in exactly the durability step.
 fun replace-through-write( path : string, reps : int ) : io int
-  val data = bytes("x".repeat(4096))
+  val data = from-string("x".repeat(4096))
   fun go( i : int, seen : int ) : io int
     if i >= reps then seen
     else

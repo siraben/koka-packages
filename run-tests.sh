@@ -7,7 +7,7 @@
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-KOKA="${KOKA:-$here/../kk}"
+KOKA="${KOKA:-koka}"
 FLAGS="${KOKA_TEST_FLAGS:-}"
 
 # Dependency order, so a failure is reported at its source rather than in

@@ -243,7 +243,7 @@ fun run-connection( sock : socket,
 
 fun connection-loop( s : socket, serve-request : (request) -> <async,logger|io> response,
                      cfg : config, logs : log-config,
-                     buffered : bytes, served : int ) : <async|io> ()
+                     buffered : bytes/bytes/bytes, served : int ) : <async|io> ()
   if served >= cfg.max-requests then ()
   else
     match read-request(s, cfg, buffered, now-ms() + cfg.request-timeout-ms, served == 0)
@@ -251,7 +251,7 @@ fun connection-loop( s : socket, serve-request : (request) -> <async,logger|io> 
       ReadFailed(err) ->
         // Answer with the status the parser chose and close; a client that
         // sent something we could not parse does not get keep-alive.
-        send-response(s, response(err.status, bytes(err.message),
+        send-response(s, response(err.status, from-string(err.message),
                                   [("content-type", "text/plain; charset=utf-8")]), False)
         ()
       ReadOk(req, rest) ->
@@ -282,7 +282,7 @@ fun run-handler( serve-request : (request) -> <async,logger|io> response,
         json-response(500, "{\"error\":\"internal server error\"}")
 
 type read-result
-  ReadOk( request : request, rest : bytes )
+  ReadOk( request : request, rest : bytes/bytes/bytes )
   ReadClosed
   ReadFailed( error : parse-error )
 
@@ -293,7 +293,7 @@ type read-result
 // Both exist to bound a client that dribbles: without the offset the scan is
 // O(n^2) in the request size, and without the read count the repeated
 // `buffered ++ chunk` is, and a 15 s timeout is a poor substitute for either.
-fun read-request( s : socket, cfg : config, buffered : bytes,
+fun read-request( s : socket, cfg : config, buffered : bytes/bytes/bytes,
                   deadline : int, first : bool,
                   scanned : int = 0, reads : int = 0 ) : <async|io> read-result
   match parse(buffered, cfg.limits, scanned)

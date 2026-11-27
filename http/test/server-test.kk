@@ -15,8 +15,8 @@ val test-config : config
                    idle-timeout-ms = 2000, max-connections = 8,
                    max-requests = 8, max-reads = 64, read-chunk = 1024)
 
-fun read-to-close( s : socket, acc : bytes = bytes-empty,
-                   chunks : int = 20 ) : <async|io> bytes
+fun read-to-close( s : socket, acc : bytes/bytes/bytes = bytes-empty,
+                   chunks : int = 20 ) : <async|io> bytes/bytes/bytes
   if chunks <= 0 then acc
   else match s.read-within(2000, 4096)
     Nothing -> acc

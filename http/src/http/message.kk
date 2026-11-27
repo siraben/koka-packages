@@ -1,6 +1,6 @@
 /* HTTP/1.1 messages: the subset the reference service needs.
 
-   Parsing works on `:bytes` and is incremental: `parse` is handed whatever the
+   Parsing works on `:bytes/bytes/bytes` and is incremental: `parse` is handed whatever the
    socket produced and reports whether a complete request has arrived, so the
    server never has to guess how much to read.
 
@@ -65,7 +65,7 @@ pub struct request
   // Header names are lower-cased on the way in, so lookup is case insensitive
   // without a second pass.
   headers : list<(string, string)>
-  body    : bytes
+  body    : bytes/bytes/bytes
 
 pub fun header( r : request, name : string ) : maybe<string>
   val lname = name.to-lower
@@ -116,19 +116,19 @@ pub struct response
   status  : int
   reason  : string
   headers : list<(string, string)>
-  body    : bytes
+  body    : bytes/bytes/bytes
 
-pub fun response( status : int, body : bytes = bytes-empty,
+pub fun response( status : int, body : bytes/bytes/bytes = bytes-empty,
                   headers : list<(string, string)> = [],
                   reason : string = "" ) : response
   Response(status, if reason.is-empty then default-reason(status) else reason, headers, body)
 
 pub fun text-response( status : int, text : string,
                        content-type : string = "text/plain; charset=utf-8" ) : response
-  response(status, bytes(text), [("content-type", content-type)])
+  response(status, from-string(text), [("content-type", content-type)])
 
 pub fun json-response( status : int, json-text : string ) : response
-  response(status, bytes(json-text), [("content-type", "application/json")])
+  response(status, from-string(json-text), [("content-type", "application/json")])
 
 pub fun default-reason( status : int ) : string
   match status
@@ -153,7 +153,7 @@ pub fun default-reason( status : int ) : string
 // Serialise a response.  `Content-Length` is always emitted (never chunked),
 // and `Connection` reflects what the server decided rather than what the
 // client asked for.
-pub fun render( r : response, keep-alive : bool ) : div bytes
+pub fun render( r : response, keep-alive : bool ) : div bytes/bytes/bytes
   val head = build fn(b)
     val b1 = b.append("HTTP/1.1 ").append-int(r.status).append(" ")
               .append(r.reason.safe-reason)
@@ -162,7 +162,7 @@ pub fun render( r : response, keep-alive : bool ) : div bytes
               .append("connection: ").append(if keep-alive then "keep-alive" else "close")
               .append("\r\n")
     r.headers.filter(is-renderable).foldl(b1, render-header).append("\r\n")
-  bytes(head) ++ r.body
+  from-string(head) ++ r.body
 
 // Framing is the server's to decide.  A handler that supplied its own
 // `content-length`, `transfer-encoding` or `connection` would produce a
@@ -195,7 +195,7 @@ pub struct parse-error
 pub type parse-result
   // Not enough input yet; feed more.
   Incomplete
-  Parsed( request : request, rest : bytes )
+  Parsed( request : request, rest : bytes/bytes/bytes )
   Failed( error : parse-error )
 
 // Parse one request out of `buffer`.
@@ -206,8 +206,8 @@ pub type parse-result
 // `from` is a promise from the caller that no terminator begins before that
 // offset, so a connection that arrives one octet at a time costs O(total)
 // scanning across all the calls rather than O(total^2).
-pub fun parse( buffer : bytes, lim : limits = default-limits, from : int = 0 ) : div parse-result
-  match buffer.index-of(bytes("\r\n\r\n"), max(0, from))
+pub fun parse( buffer : bytes/bytes/bytes, lim : limits = default-limits, from : int = 0 ) : div parse-result
+  match buffer.index-of(from-string("\r\n\r\n"), max(0, from))
     Nothing ->
       // No complete header block yet.  Refuse early if it is already too big
       // rather than buffering without limit.  `+ 4` is the terminator itself.
@@ -221,7 +221,7 @@ pub fun parse( buffer : bytes, lim : limits = default-limits, from : int = 0 ) :
       val head-bytes = buffer.take(i)
       val body-start = i + 4
       // No CRLF inside the head means the whole head is the request line.
-      val line-end   = match head-bytes.index-of(bytes("\r\n"))
+      val line-end   = match head-bytes.index-of(from-string("\r\n"))
                          Just(j) -> j
                          Nothing -> i
       if line-end > lim.max-request-line then
@@ -244,7 +244,7 @@ pub fun parse( buffer : bytes, lim : limits = default-limits, from : int = 0 ) :
 // True when the head contains a CR that is not followed by LF, or an LF that
 // is not preceded by CR.  Either one means this parser and an intermediary may
 // disagree about where a header -- and therefore a request -- ends.
-fun has-bare-eol( b : bytes ) : div bool
+fun has-bare-eol( b : bytes/bytes/bytes ) : div bool
   fun go( i : int ) : div bool
     match b.at(i)
       Nothing  -> False                 // past the end: nothing bare left

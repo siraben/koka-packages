@@ -24,7 +24,7 @@ fun main()
       test("binary content survives", fn()
         in-dir fn(d)
           val p = d ++ "/b.bin"
-          val data = bytes([0, 1, 255, 128, 0])
+          val data = from-list([0, 1, 255, 128, 0])
           write-file(p, data)
           assert-true(read-file(p) == data)
       ),
@@ -47,7 +47,7 @@ fun main()
       test("invalid utf-8 is rejected as text", fn()
         in-dir fn(d)
           val p = d ++ "/bad"
-          write-file(p, bytes([0xC3]))
+          write-file(p, from-list([0xC3]))
           assert-throws({ read-text-file(p) }, containing = "not valid UTF-8")
       ),
     ]),

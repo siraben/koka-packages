@@ -71,7 +71,7 @@ pub fun append-int( b : strbuilder, i : int ) : strbuilder
 pub fun append-show( b : strbuilder, x : a, ?show : a -> string ) : div strbuilder
   b.append(show(x))
 
-pub fun append-bytes( b : strbuilder, x : bytes ) : strbuilder
+pub fun append-bytes( b : strbuilder, x : bytes/bytes/bytes ) : strbuilder
   Strbuilder(b.buf.snoc(x))
 
 pub fun append-line( b : strbuilder, s : string = "" ) : strbuilder
@@ -165,7 +165,7 @@ pub fun finish-checked( b : strbuilder ) : maybe<string>
 
 // The accumulated octets, without decoding.  Use this when the next step is
 // a socket write: it avoids a decode and a re-encode.
-pub fun finish-bytes( b : strbuilder ) : bytes
+pub fun finish-bytes( b : strbuilder ) : bytes/bytes/bytes
   b.buf.finish
 
 // Build a string with `action`, which is the common shape.
@@ -174,5 +174,5 @@ pub fun build( action : (strbuilder) -> e strbuilder, capacity : int = 256 ) : e
 
 // Build bytes directly, avoiding a decode when the consumer is byte-oriented.
 pub fun build-bytes( action : (strbuilder) -> e strbuilder,
-                     capacity : int = 256 ) : e bytes
+                     capacity : int = 256 ) : e bytes/bytes/bytes
   action(strbuilder(capacity)).finish-bytes

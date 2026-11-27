@@ -187,7 +187,7 @@ fun main()
         assert-equal(rt("\"héllo 世界\""), "\"héllo 世界\"")
       ),
       test("invalid utf-8 is rejected", fn()
-        match parse(bytes([0x22, 0xC3, 0x22]))     // "\xC3"
+        match parse(from-list([0x22, 0xC3, 0x22]))     // "\xC3"
           Left(e) -> assert-true(e.message.contains("UTF-8"))
           Right(_) -> assert-fail("expected invalid UTF-8 to be rejected")
       ),

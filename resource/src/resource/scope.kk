@@ -39,8 +39,8 @@
    `with-resource` and `with-scope` are polymorphic in the effect row and never
    discharge an effect they then re-raise.  That matters: Koka only subsumes
    closed rows, so an implementation written in terms of `try` would work only
-   at one fixed effect and could not sit under the cancellation handler that
-   Milestone 4 introduces.
+   at one fixed effect and could not sit under the task runtime's cancellation
+   handler.
 
    ## Release ordering and failure
 

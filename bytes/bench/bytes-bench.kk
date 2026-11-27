@@ -13,21 +13,21 @@ import kktest/bench
 import bytes/bytes
 
 // Build `n` chunks through the builder: the O(n) path.
-fun build-with-builder( n : int, chunk : bytes ) : io int
+fun build-with-builder( n : int, chunk : bytes/bytes/bytes ) : io int
   fun go( b : builder, i : int ) : io builder
     if i <= 0 then b else go(b.snoc(chunk), i - 1)
   go(builder-empty(), n).finish.length
 
 // Build the same thing by repeated `++`: O(n^2), one copy of everything so far
 // per step.
-fun build-with-cat( n : int, chunk : bytes ) : io int
-  fun go( acc : bytes, i : int ) : io bytes
+fun build-with-cat( n : int, chunk : bytes/bytes/bytes ) : io int
+  fun go( acc : bytes/bytes/bytes, i : int ) : io bytes/bytes/bytes
     if i <= 0 then acc else go(acc ++ chunk, i - 1)
   go(bytes-empty, n).length
 
 // `slice` allocates and copies, so the cost is in `len`, not in the size of
 // the sequence it comes out of.
-fun slice-loop( b : bytes, n : int, len : int ) : io int
+fun slice-loop( b : bytes/bytes/bytes, n : int, len : int ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= n then seen else go(i + 1, seen + b.slice(i % 1024, len).length)
   go(0, 0)
@@ -35,7 +35,7 @@ fun slice-loop( b : bytes, n : int, len : int ) : io int
 // Every octet through `at`.  This is the shape of every byte-at-a-time scan in
 // the tree -- `json`'s parser is one -- and it is why `at` is a single call
 // across the FFI boundary: a call costs far more than the read it performs.
-fun at-loop( b : bytes, mib : int ) : io int
+fun at-loop( b : bytes/bytes/bytes, mib : int ) : io int
   val len = b.length
   fun go( r : int, i : int, seen : int ) : io int
     if r >= mib then seen
@@ -47,7 +47,7 @@ fun at-loop( b : bytes, mib : int ) : io int
       go(r, i + 1, seen + v)
   go(0, 0, 0)
 
-fun hash-loop( b : bytes, n : int ) : io int
+fun hash-loop( b : bytes/bytes/bytes, n : int ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= n then seen else go(i + 1, seen + b.hash)
   go(0, 0)
@@ -56,7 +56,7 @@ fun hash-loop( b : bytes, n : int ) : io int
 // The starting offset varies with the iteration: `index-of` is pure, and a
 // call with the same arguments every time is loop invariant, which a compiler
 // is entitled to hoist -- leaving the row measuring nothing.
-fun index-loop( hay : bytes, needle : bytes, n : int ) : io int
+fun index-loop( hay : bytes/bytes/bytes, needle : bytes/bytes/bytes, n : int ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= n then seen
     else
@@ -67,15 +67,15 @@ fun index-loop( hay : bytes, needle : bytes, n : int ) : io int
   go(0, 0)
 
 fun main()
-  val chunk = bytes("0123456789")
+  val chunk = from-string("0123456789")
   val big   = bytes/replicate(65, 1024 * 1024)          // 1 MiB of 'A'
-  val absent = bytes("needle")
+  val absent = from-string("needle")
   // The worst case for this scan: the first *and* last octet of the needle
   // match at every position, so neither the `memchr` skip nor the last-octet
   // check can reject a candidate and every position pays a `memcmp`.  A needle
   // ending in an octet the haystack does not contain is rejected in one
   // comparison, which measures the fast path rather than the slow one.
-  val nearly = bytes("ABBBBA")
+  val nearly = from-string("ABBBBA")
   report("bytes", [
     measure("builder snoc of a 10-octet chunk",  2000000, fn() build-with-builder(2000000, chunk)),
     measure("builder snoc of a 10-octet chunk",  8000000, fn() build-with-builder(8000000, chunk)),

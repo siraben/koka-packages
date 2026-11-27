@@ -1,6 +1,6 @@
 /* A JSON parser with explicit limits and source positions.
 
-   Written against `:bytes` rather than `:string` because that is what arrives
+   Written against `:bytes/bytes/bytes` rather than `:string` because that is what arrives
    from a socket, and because a document that is not valid UTF-8 must be
    rejected as malformed input rather than crash a decoder.
 
@@ -102,13 +102,13 @@ effect parser
   fun peek-at( off : int ) : maybe<int>
   fun advance( n : int ) : ()
   fun offset() : int
-  fun source() : bytes
+  fun source() : bytes/bytes/bytes
   fun limits() : limits
   // abandon the parse; reports at the position reached so far
   ctl fail( msg : string ) : a
 
 // Run `action` over `input`, turning a `fail` into a `Left`.
-fun run-parser( input : bytes, lims : limits,
+fun run-parser( input : bytes/bytes/bytes, lims : limits,
                 action : () -> <parser,div|e> a ) : <div|e> either<json-error,a>
   var pos := 0
   with handler
@@ -126,16 +126,16 @@ fun run-parser( input : bytes, lims : limits,
 // positions and errors
 // ----------------------------------------------------------------------------
 
-fun error-at( b : bytes, pos : int, msg : string ) : div json-error
+fun error-at( b : bytes/bytes/bytes, pos : int, msg : string ) : div json-error
   val (l, c) = line-col(b, pos)
   Json-error(msg, pos, l, c)
 
 // Count lines and columns up to `upto`.  Only called when reporting an error,
 // so the linear scan costs nothing on the success path.
-fun line-col( b : bytes, upto : int ) : div (int, int)
+fun line-col( b : bytes/bytes/bytes, upto : int ) : div (int, int)
   count(b, 0, upto, 1, 1)
 
-fun count( b : bytes, i : int, upto : int, line : int, col : int ) : div (int, int)
+fun count( b : bytes/bytes/bytes, i : int, upto : int, line : int, col : int ) : div (int, int)
   if i >= upto then (line, col)
   else match b.at(i)
          Just(10) -> count(b, i + 1, upto, line + 1, 1)          // '\n'
@@ -150,7 +150,7 @@ fun count( b : bytes, i : int, upto : int, line : int, col : int ) : div (int, i
 
 // Parse a complete document.  Trailing content other than whitespace is an
 // error, so a request body cannot smuggle a second document.
-pub fun parse( input : bytes, lim : limits = default-limits ) : div either<json-error, json>
+pub fun parse( input : bytes/bytes/bytes, lim : limits = default-limits ) : div either<json-error, json>
   if input.length > lim.max-bytes then
     Left(Json-error("document is larger than the " ++ lim.max-bytes.show ++ " byte limit",
                     0, 1, 1))
@@ -164,10 +164,10 @@ pub fun parse( input : bytes, lim : limits = default-limits ) : div either<json-
     if offset() < source().length then fail("unexpected trailing input") else v
 
 pub fun parse-string( input : string, lim : limits = default-limits ) : div either<json-error, json>
-  parse(bytes(input), lim)
+  parse(from-string(input), lim)
 
 // True when the whole input decodes as UTF-8.
-fun is-valid-utf8( b : bytes ) : bool
+fun is-valid-utf8( b : bytes/bytes/bytes ) : bool
   b.to-string.is-just
 
 // ----------------------------------------------------------------------------
@@ -188,7 +188,7 @@ fun skip-ws-run() : <parser,div> ()
   val stop  = ws-end(src, start)
   advance(stop - start)
 
-fun ws-end( src : bytes, i : int ) : div int
+fun ws-end( src : bytes/bytes/bytes, i : int ) : div int
   match src.at(i)
     Just(32) -> ws-end(src, i + 1)
     Just(9)  -> ws-end(src, i + 1)
@@ -224,7 +224,7 @@ fun parse-value( depth : int ) : <parser,div> json
       else fail("unexpected character")
 
 fun keyword( word : string, v : json ) : <parser,div> json
-  val w = bytes(word)
+  val w = from-string(word)
   if source().slice(offset(), w.length) == w
     then { advance(w.length); v }
     else fail("expected " ++ word)
@@ -267,7 +267,7 @@ fun skip-digits() : <parser,div> ()
   val stop  = digits-end(src, start)
   advance(stop - start)
 
-fun digits-end( src : bytes, i : int ) : div int
+fun digits-end( src : bytes/bytes/bytes, i : int ) : div int
   match src.at(i)
     Just(c) | c >= 0x30 && c <= 0x39 -> digits-end(src, i + 1)
     _ -> i
@@ -286,7 +286,7 @@ fun parse-string-literal() : <parser,div> string
 fun scan( acc : strbuilder, n : int ) : <parser,div> string
   scan-loop(source(), limits().max-string, acc, n)
 
-fun scan-loop( src : bytes, maxn : int, acc : strbuilder, n : int ) : <parser,div> string
+fun scan-loop( src : bytes/bytes/bytes, maxn : int, acc : strbuilder, n : int ) : <parser,div> string
   val start = offset()
   val (stop, chars) = plain-run(src, start, 0)
   val n1 = n + chars
@@ -309,7 +309,7 @@ fun scan-loop( src : bytes, maxn : int, acc : strbuilder, n : int ) : <parser,di
 // `chars` counts *characters*, so a continuation octet does not advance it --
 // otherwise `max-string` would shrink to a quarter of its documented value for
 // text that happens to be emoji.
-fun plain-run( src : bytes, i : int, chars : int ) : div (int, int)
+fun plain-run( src : bytes/bytes/bytes, i : int, chars : int ) : div (int, int)
   match src.at(i)
     Nothing -> (i, chars)
     Just(c) -> if c == 0x22 || c == 0x5C || c < 0x20 then (i, chars)
@@ -412,7 +412,7 @@ fun object-members( depth : int, acc : list<(string, json)>, n : int,
 // Keys are hashed through `bytes` rather than character by character; the
 // implicit `?hash` on `hset` is resolved by this being named `string/hash`.
 fun string/hash( s : string ) : int
-  bytes(s).hash
+  from-string(s).hash
 
 // `acc` is in reverse order, so "first occurrence" is the one deepest in it.
 //

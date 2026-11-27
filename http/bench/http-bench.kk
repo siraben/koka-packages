@@ -22,11 +22,11 @@ import bytes/bytes
 import http/message
 import http/router
 
-fun request-with( headers : int ) : bytes
+fun request-with( headers : int ) : bytes/bytes/bytes
   val hs = list(1, headers).map(fn(i) "x-header-" ++ i.show ++ ": value-" ++ i.show ++ "\r\n").join
-  bytes("GET /items/42?limit=10 HTTP/1.1\r\nhost: example.test\r\n" ++ hs ++ "\r\n")
+  from-string("GET /items/42?limit=10 HTTP/1.1\r\nhost: example.test\r\n" ++ hs ++ "\r\n")
 
-fun parse-loop( buf : bytes, reps : int ) : io int
+fun parse-loop( buf : bytes/bytes/bytes, reps : int ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= reps then seen
     else
@@ -39,7 +39,7 @@ fun parse-loop( buf : bytes, reps : int ) : io int
 
 // One request arriving `step` octets at a time.  `hint` decides whether each
 // call rescans from the start or resumes just behind the last scan.
-fun dribble( buf : bytes, step : int, hint : bool ) : io int
+fun dribble( buf : bytes/bytes/bytes, step : int, hint : bool ) : io int
   fun go( have : int, scanned : int, calls : int ) : io int
     if have > buf.length then calls
     else
@@ -50,7 +50,7 @@ fun dribble( buf : bytes, step : int, hint : bool ) : io int
         Incomplete   -> go(have + step, have, calls + 1)
   go(step, 0, 0)
 
-fun dribble-loop( buf : bytes, reps : int, hint : bool ) : io int
+fun dribble-loop( buf : bytes/bytes/bytes, reps : int, hint : bool ) : io int
   fun go( i : int, seen : int ) : io int
     if i >= reps then seen else go(i + 1, seen + dribble(buf, 1, hint))
   go(0, 0)
@@ -81,7 +81,7 @@ fun route-loop( reps : int, path : string, verb : string ) : io int
 fun main()
   val small = request-with(2)
   val large = request-with(30)
-  val body  = bytes("{\"id\":42,\"name\":\"an item\",\"ok\":true}")
+  val body  = from-string("{\"id\":42,\"name\":\"an item\",\"ok\":true}")
   val resp  = response(200, body, [("content-type", "application/json"), ("x-trace", "abc123")])
   report("http", [
     measure("parse a request, 3 headers",       200000, fn() parse-loop(small, 200000)),

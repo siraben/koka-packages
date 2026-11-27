@@ -5,7 +5,7 @@ import http/message
 import http/router
 
 fun p( text : string, lim : limits = default-limits ) : div parse-result
-  parse(bytes(text), lim)
+  parse(from-string(text), lim)
 
 fun parsed( text : string ) : div request
   match p(text)
@@ -193,7 +193,7 @@ fun main()
 
     group("responses", [
       test("status line, content-length and connection", fn()
-        val out = response(200, bytes("hi")).render(True).to-string-lossy
+        val out = response(200, from-string("hi")).render(True).to-string-lossy
         assert-true(out.starts-with("HTTP/1.1 200 OK\r\n").bool, out)
         assert-true(out.contains("content-length: 2"), out)
         assert-true(out.contains("connection: keep-alive"), out)
@@ -223,7 +223,7 @@ fun main()
         assert-true(out.contains("ok-name: 2"), out)
       ),
       test("a handler cannot supply its own framing headers", fn()
-        val out = response(200, bytes("A"),
+        val out = response(200, from-string("A"),
                            [("content-length", "0"), ("connection", "close"),
                             ("transfer-encoding", "chunked")]).render(True).to-string-lossy
         assert-equal(out.split("content-length").length - 1, 1, out)

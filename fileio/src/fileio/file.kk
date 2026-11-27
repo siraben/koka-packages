@@ -127,7 +127,7 @@ fun close-quietly( f : file ) : io ()
 
 // Read at most `max` octets.  An empty result means end of file; a read that
 // fails throws, like every other call here.
-pub fun read( f : file, max : int = 65536 ) : io bytes
+pub fun read( f : file, max : int = 65536 ) : io bytes/bytes/bytes
   if max < 0 then throw("read size must not be negative")
   val b = unsafe-bytes-from-raw(prim-read(f.fd.int32, max.ssize_t))
   if b.is-notempty then b
@@ -144,12 +144,12 @@ pub fun read( f : file, max : int = 65536 ) : io bytes
 //
 // The bound exists so that reading an unexpectedly huge file fails loudly
 // instead of exhausting memory.  Pass a larger `max-bytes` deliberately.
-pub fun read-all( f : file, chunk : int = 65536, max-bytes : int = 64 * 1024 * 1024 ) : io bytes
+pub fun read-all( f : file, chunk : int = 65536, max-bytes : int = 64 * 1024 * 1024 ) : io bytes/bytes/bytes
   if chunk <= 0 then throw("read chunk size must be positive")
   if max-bytes < 0 then throw("read limit must not be negative")
   read-loop(f, chunk, max-bytes, builder-empty(chunk), 0)
 
-fun read-loop( f : file, chunk : int, max-bytes : int, acc : builder, sofar : int ) : io bytes
+fun read-loop( f : file, chunk : int, max-bytes : int, acc : builder, sofar : int ) : io bytes/bytes/bytes
   val b = read(f, chunk)
   if b.is-empty then acc.finish
   else
@@ -159,7 +159,7 @@ fun read-loop( f : file, chunk : int, max-bytes : int, acc : builder, sofar : in
     read-loop(f, chunk, max-bytes, acc.snoc(b), total)
 
 // Read a whole file by path.
-pub fun read-file( path : string, max-bytes : int = 64 * 1024 * 1024 ) : io bytes
+pub fun read-file( path : string, max-bytes : int = 64 * 1024 * 1024 ) : io bytes/bytes/bytes
   with-file(path, fn(f) read-all(f, 65536, max-bytes))
 
 // Read a whole file as text, failing if it is not valid UTF-8.
@@ -169,11 +169,11 @@ pub fun read-text-file( path : string, max-bytes : int = 64 * 1024 * 1024 ) : io
     Nothing  -> throw(path.show ++ " is not valid UTF-8")
 
 // Call `action` with each chunk as it is read, without holding the whole file.
-pub fun stream( f : file, action : (bytes) -> io (), chunk : int = 65536 ) : io ()
+pub fun stream( f : file, action : (bytes/bytes/bytes) -> io (), chunk : int = 65536 ) : io ()
   if chunk <= 0 then throw("stream chunk size must be positive")
   stream-loop(f, action, chunk)
 
-fun stream-loop( f : file, action : (bytes) -> io (), chunk : int ) : io ()
+fun stream-loop( f : file, action : (bytes/bytes/bytes) -> io (), chunk : int ) : io ()
   val b = read(f, chunk)
   if b.is-notempty then
     action(b)
@@ -184,12 +184,12 @@ fun stream-loop( f : file, action : (bytes) -> io (), chunk : int ) : io ()
 // ----------------------------------------------------------------------------
 
 // Write every octet, looping over short writes.
-pub fun write( f : file, data : bytes ) : io ()
+pub fun write( f : file, data : bytes/bytes/bytes ) : io ()
   val n = prim-write-all(f.fd.int32, data.unsafe-bytes-raw).int
   if n < 0 then fail("cannot write to", "descriptor " ++ f.fd.show, n)
 
 pub fun write-string( f : file, s : string ) : io ()
-  f.write(bytes(s))
+  f.write(from-string(s))
 
 // Force buffered data to stable storage.
 pub fun sync( f : file ) : io ()
@@ -202,11 +202,11 @@ pub fun set-permissions( f : file, perms : int ) : io ()
   val r = prim-fchmod(f.fd.int32, perms.int32).int
   if r < 0 then fail("cannot change permissions on", "descriptor " ++ f.fd.show, r)
 
-pub fun write-file( path : string, data : bytes, perms : int = default-perms ) : io ()
+pub fun write-file( path : string, data : bytes/bytes/bytes, perms : int = default-perms ) : io ()
   with-file(path, fn(f) f.write(data), write-only, perms)
 
 pub fun write-text-file( path : string, text : string, perms : int = default-perms ) : io ()
-  write-file(path, bytes(text), perms)
+  write-file(path, from-string(text), perms)
 
 // ----------------------------------------------------------------------------
 // seeking
@@ -240,7 +240,7 @@ pub fun seek( f : file, offset : int, from : whence = FromStart ) : io int
 // A directory-sync failure is necessarily reported after the new name is
 // visible; it means crash durability of that name is uncertain.
 //
-pub fun replace-file( path : string, data : bytes, perms : int = default-perms ) : io ()
+pub fun replace-file( path : string, data : bytes/bytes/bytes, perms : int = default-perms ) : io ()
   validate-perms(perms)
   val dir  = prim-dirname(path)
   val tmpl = dir ++ "/.tmp-XXXXXX"
@@ -263,7 +263,7 @@ pub fun replace-file( path : string, data : bytes, perms : int = default-perms )
       ()
 
 pub fun replace-text-file( path : string, text : string, perms : int = default-perms ) : io ()
-  replace-file(path, bytes(text), perms)
+  replace-file(path, from-string(text), perms)
 
 // ----------------------------------------------------------------------------
 // temporary files

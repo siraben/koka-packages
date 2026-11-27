@@ -4,7 +4,7 @@ import http/message
 
 val max-repetitions : int = 10000000
 
-val request-wire : bytes = bytes(
+val request-wire : bytes/bytes/bytes = from-string(
   "POST /items/42?verbose=1 HTTP/1.1\r\n" ++
   "host: example.test\r\n" ++
   "content-type: text/plain\r\n" ++
@@ -26,7 +26,7 @@ fun exchange-loop( reps : int ) : io int
     else match parse(request-wire)
       Parsed(req, rest) ->
         if rest.is-notempty then throw("request parser left trailing input")
-        val response-body = bytes("accepted")
+        val response-body = from-string("accepted")
         val rendered = response(201, response-body,
           [("content-type", "text/plain"), ("x-request-id", "r12345")]).render(False)
         val marker = if rendered.is-notempty then 1 else 0

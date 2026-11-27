@@ -101,5 +101,5 @@ pub fun default-not-found( _r : request ) : e response
   json-response(404, "{\"error\":\"not found\"}")
 
 pub fun default-wrong-method( _r : request, allowed : list<string> ) : e response
-  response(405, bytes("{\"error\":\"method not allowed\"}"),
+  response(405, from-string("{\"error\":\"method not allowed\"}"),
            [("content-type", "application/json"), ("allow", allowed.join(", "))])

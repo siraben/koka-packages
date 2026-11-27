@@ -21,19 +21,19 @@ fun ord( o : order ) : string
     Eq -> "Eq"
     Gt -> "Gt"
 
-fun bs( xs : list<int> ) : bytes
-  bytes(xs)
+fun bs( xs : list<int> ) : bytes/bytes/bytes
+  from-list(xs)
 
-fun octets( b : bytes ) : string
+fun octets( b : bytes/bytes/bytes ) : string
   b.list.show
 
 fun split-rejoins( p : (string, int) ) : bool
-  val b = bytes(p.fst)
+  val b = from-string(p.fst)
   (b.take(p.snd) ++ b.drop(p.snd)) == b
 
 fun builder-matches-concat( ss : list<string> ) : bool
   val built = ss.foldl(builder-empty(), fn(acc, s) acc.snoc-string(s)).finish
-  built == concat(ss.map(bytes))
+  built == concat(ss.map(from-string))
 
 fun main()
   run-tests([
@@ -43,8 +43,8 @@ fun main()
         assert-true(bytes-empty.is-empty)
       ),
       test("from a string is its utf-8 encoding", fn()
-        assert-equal(bytes("abc").length, 3)
-        assert-equal(bytes("é").length, 2)      // U+00E9 is two octets
+        assert-equal(from-string("abc").length, 3)
+        assert-equal(from-string("é").length, 2)      // U+00E9 is two octets
       ),
       test("from a list of octets", fn()
         assert-equal(bs([1,2,3]).length, 3)
@@ -109,74 +109,74 @@ fun main()
 
     group("searching", [
       test("index-of", fn()
-        val b = bytes("hello world")
-        assert-equal(mi(b.index-of(bytes("world"))), "Just(6)")
-        assert-equal(mi(b.index-of(bytes("zzz"))), "Nothing")
-        assert-equal(mi(b.index-of(bytes("o"), 5)), "Just(7)")
+        val b = from-string("hello world")
+        assert-equal(mi(b.index-of(from-string("world"))), "Just(6)")
+        assert-equal(mi(b.index-of(from-string("zzz"))), "Nothing")
+        assert-equal(mi(b.index-of(from-string("o"), 5)), "Just(7)")
       ),
       // The scan skips ahead with `memchr` and rejects a candidate on its last
       // octet, so the cases that exercise those: a needle whose first octet
       // repeats, a match at the very end, a one-octet needle, an empty needle,
       // and a starting point past the end.
       test("index-of over repeated and boundary needles", fn()
-        val b = bytes("aaaaab")
-        assert-equal(mi(b.index-of(bytes("aaab"))), "Just(2)")
-        assert-equal(mi(b.index-of(bytes("aaac"))), "Nothing")
-        assert-equal(mi(b.index-of(bytes("ab"))), "Just(4)")
-        assert-equal(mi(b.index-of(bytes("b"))), "Just(5)")
-        assert-equal(mi(b.index-of(bytes("aaaaab"))), "Just(0)")
-        assert-equal(mi(b.index-of(bytes("aaaaabb"))), "Nothing")
-        assert-equal(mi(b.index-of(bytes("a"), 4)), "Just(4)")
-        assert-equal(mi(b.index-of(bytes("a"), 5)), "Nothing")
+        val b = from-string("aaaaab")
+        assert-equal(mi(b.index-of(from-string("aaab"))), "Just(2)")
+        assert-equal(mi(b.index-of(from-string("aaac"))), "Nothing")
+        assert-equal(mi(b.index-of(from-string("ab"))), "Just(4)")
+        assert-equal(mi(b.index-of(from-string("b"))), "Just(5)")
+        assert-equal(mi(b.index-of(from-string("aaaaab"))), "Just(0)")
+        assert-equal(mi(b.index-of(from-string("aaaaabb"))), "Nothing")
+        assert-equal(mi(b.index-of(from-string("a"), 4)), "Just(4)")
+        assert-equal(mi(b.index-of(from-string("a"), 5)), "Nothing")
         assert-equal(mi(b.index-of(bytes-empty, 3)), "Just(3)")
         assert-equal(mi(b.index-of(bytes-empty, 99)), "Nothing")
-        assert-equal(mi(b.index-of(bytes("a"), 99)), "Nothing")
-        assert-equal(mi(bytes-empty.index-of(bytes("a"))), "Nothing")
+        assert-equal(mi(b.index-of(from-string("a"), 99)), "Nothing")
+        assert-equal(mi(bytes-empty.index-of(from-string("a"))), "Nothing")
       ),
       test("starts-with", fn()
-        assert-true(bytes("hello").starts-with(bytes("hel")))
-        assert-false(bytes("hello").starts-with(bytes("world")))
-        assert-true(bytes("hello").starts-with(bytes-empty))
-        assert-false(bytes("he").starts-with(bytes("hello")))
+        assert-true(from-string("hello").starts-with(from-string("hel")))
+        assert-false(from-string("hello").starts-with(from-string("world")))
+        assert-true(from-string("hello").starts-with(bytes-empty))
+        assert-false(from-string("he").starts-with(from-string("hello")))
       ),
       test("suffix, contains, and stripping", fn()
-        val b = bytes("hello.txt")
-        assert-true(b.ends-with(bytes(".txt")))
+        val b = from-string("hello.txt")
+        assert-true(b.ends-with(from-string(".txt")))
         assert-true(b.ends-with(bytes-empty))
-        assert-false(b.ends-with(bytes(".json")))
-        assert-true(b.contains(bytes("lo.t")))
-        assert-false(b.contains(bytes("world")))
-        match b.strip-prefix(bytes("hello"))
+        assert-false(b.ends-with(from-string(".json")))
+        assert-true(b.contains(from-string("lo.t")))
+        assert-false(b.contains(from-string("world")))
+        match b.strip-prefix(from-string("hello"))
           Just(rest) -> assert-equal(rest.to-string-lossy, ".txt")
           Nothing -> assert-true(False, "expected prefix")
-        match b.strip-suffix(bytes(".txt"))
+        match b.strip-suffix(from-string(".txt"))
           Just(rest) -> assert-equal(rest.to-string-lossy, "hello")
           Nothing -> assert-true(False, "expected suffix")
-        assert-true(b.strip-prefix(bytes("no")).is-nothing)
-        assert-true(b.strip-suffix(bytes("no")).is-nothing)
+        assert-true(b.strip-prefix(from-string("no")).is-nothing)
+        assert-true(b.strip-suffix(from-string("no")).is-nothing)
       ),
       test("split", fn()
-        val parts = bytes("a,b,,c").split(44)   // ','
+        val parts = from-string("a,b,,c").split(44)   // ','
         assert-equal(parts.length, 4)
         assert-equal(parts.map(to-string-lossy).show, ["a","b","","c"].show)
       ),
       test("split with no separator yields one part", fn()
-        assert-equal(bytes("abc").split(44).length, 1)
+        assert-equal(from-string("abc").split(44).length, 1)
         assert-equal(bytes-empty.split(44).length, 1)
       ),
       test("split-on handles multi-octet separators", fn()
-        val parts = bytes("a--b----c").split-on(bytes("--"))
+        val parts = from-string("a--b----c").split-on(from-string("--"))
         assert-equal(parts.map(to-string-lossy).show, ["a","b","","c"].show)
-        assert-equal(bytes("abc").split-on(bytes("")).map(to-string-lossy).show,
+        assert-equal(from-string("abc").split-on(from-string("")).map(to-string-lossy).show,
                      ["abc"].show)
-        assert-equal(bytes("abc").split-on(bytes("xyz")).map(to-string-lossy).show,
+        assert-equal(from-string("abc").split-on(from-string("xyz")).map(to-string-lossy).show,
                      ["abc"].show)
       ),
     ]),
 
     group("text conversion", [
       test("round trips valid utf-8", fn()
-        assert-equal(ms(bytes("hello é世").to-string), ms(Just("hello é世")))
+        assert-equal(ms(from-string("hello é世").to-string), ms(Just("hello é世")))
       ),
       test("rejects invalid utf-8", fn()
         assert-equal(ms(bs([0x80]).to-string), "Nothing")               // lone continuation
@@ -225,14 +225,14 @@ fun main()
       ),
       test("equal values hash equally", fn()
         // built two different ways, so the assertion can actually fail
-        assert-equal(bytes("hello").hash, bs([104,101,108,108,111]).hash)
+        assert-equal(from-string("hello").hash, bs([104,101,108,108,111]).hash)
         assert-equal((bs([1]) ++ bs([2])).hash, bs([1,2]).hash)
         assert-true(bytes-empty.hash >= 0)
         // the high-octet case the ASCII generator can never reach
         assert-true(bs([255,255,255,255,255,255,255,255]).hash >= 0)
       ),
       test("hash is never negative", fn()
-        check(gen-string(), fn(s) bytes(s).hash >= 0)
+        check(gen-string(), fn(s) from-string(s).hash >= 0)
       ),
     ]),
 
@@ -297,25 +297,25 @@ fun main()
 
     group("properties", [
       test("round trips through a string", fn()
-        check(gen-string(), fn(s) bytes(s).to-string == Just(s))
+        check(gen-string(), fn(s) from-string(s).to-string == Just(s))
       ),
       test("length of a concatenation is the sum", fn()
         check(gen-pair(gen-string(), gen-string()),
-              fn(p) (bytes(p.fst) ++ bytes(p.snd)).length ==
-                    bytes(p.fst).length + bytes(p.snd).length)
+              fn(p) (from-string(p.fst) ++ from-string(p.snd)).length ==
+                    from-string(p.fst).length + from-string(p.snd).length)
       ),
       test("take n ++ drop n is the original", fn()
         check(gen-pair(gen-string(), gen-nat(50)), split-rejoins)
       ),
       test("equality agrees with string equality", fn()
         check(gen-pair(gen-string(), gen-string()),
-              fn(p) (bytes(p.fst) == bytes(p.snd)) == (p.fst == p.snd))
+              fn(p) (from-string(p.fst) == from-string(p.snd)) == (p.fst == p.snd))
       ),
       test("a builder equals the concatenation it was fed", fn()
         check(gen-list(gen-string()), builder-matches-concat)
       ),
       test("hex encoding and decoding round trip", fn()
-        check(gen-string(), fn(s) from-hex(bytes(s).to-hex) == Just(bytes(s)))
+        check(gen-string(), fn(s) from-hex(from-string(s).to-hex) == Just(from-string(s)))
       ),
     ]),
   ])
