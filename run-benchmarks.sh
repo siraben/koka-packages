@@ -31,7 +31,7 @@ packages=("$@")
 # ---------------------------------------------------------------------------
 cpu="$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo 2>/dev/null | head -1)"
 [ -n "$cpu" ] || cpu="$(uname -p 2>/dev/null || echo unknown)"
-cores="$(nproc 2>/dev/null || echo '?')"
+threads="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo '?')"
 mem="$(awk '/^MemTotal:/ {printf "%.0f GiB", $2/1048576}' /proc/meminfo 2>/dev/null)"
 # Report the CPU mask inherited by the measured processes on Linux.
 affinity="$(awk '/^Cpus_allowed_list:/ {print $2}' /proc/self/status 2>/dev/null || true)"
@@ -42,7 +42,7 @@ echo "# koka-packages benchmarks"
 echo
 echo "| | |"
 echo "| ---------- | ------------------------------------------------ |"
-echo "| machine    | ${cpu} (${cores} threads), ${mem:-unknown} RAM |"
+echo "| machine    | ${cpu} (${threads} online threads), ${mem:-unknown} RAM |"
 echo "| CPU affinity | ${affinity:-unknown} |"
 echo "| os         | $(uname -s) $(uname -r) $(uname -m) |"
 echo "| compiler   | ${kokaver:-unknown} |"

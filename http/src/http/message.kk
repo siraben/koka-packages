@@ -43,6 +43,9 @@ module http/message
 import bytes/bytes
 import strbuilder/strbuilder
 
+extern import
+  c file "message-inline.c"
+
 pub struct limits
   max-request-line : int
   max-header-bytes : int
@@ -244,16 +247,11 @@ pub fun parse( buffer : bytes/bytes/bytes, lim : limits = default-limits, from :
 // True when the head contains a CR that is not followed by LF, or an LF that
 // is not preceded by CR.  Either one means this parser and an intermediary may
 // disagree about where a header -- and therefore a request -- ends.
-fun has-bare-eol( b : bytes/bytes/bytes ) : div bool
-  fun go( i : int ) : div bool
-    match b.at(i)
-      Nothing  -> False                 // past the end: nothing bare left
-      Just(13) -> match b.at(i + 1)     // CR: only legal immediately before LF
-                    Just(10) -> go(i + 2)
-                    _        -> True
-      Just(10) -> True                  // LF with no CR in front of it
-      Just(_)  -> go(i + 1)
-  go(0)
+fun has-bare-eol( b : bytes/bytes/bytes ) : bool
+  prim-has-bare-eol(b.unsafe-bytes-raw)
+
+extern prim-has-bare-eol( b : any ) : bool
+  c "kk_http_has_bare_eol"
 
 fun parse-head( head : string, lim : limits )
     : div either<parse-error, (string, string, string, string, list<(string,string)>)>
