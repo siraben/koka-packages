@@ -340,9 +340,9 @@ fun main()
         assert-true(algebra-agrees(xs, xs.reverse))
       ),
       test("union and intersection retain left representatives and collision order", fn()
-        val a = map/hmap([(Labelled-key(7, "a7"), 70), (Labelled-key(1, "a1"), 10), (Labelled-key(4, "a4"), 40)])
-        val b = map/hmap([(Labelled-key(1, "b1"), 2), (Labelled-key(10, "b10"), 3),
-                          (Labelled-key(7, "b7"), 1), (Labelled-key(3, "b3"), 9)])
+        val a = map/hmap([(LabelledKey(7, "a7"), 70), (LabelledKey(1, "a1"), 10), (LabelledKey(4, "a4"), 40)])
+        val b = map/hmap([(LabelledKey(1, "b1"), 2), (LabelledKey(10, "b10"), 3),
+                          (LabelledKey(7, "b7"), 1), (LabelledKey(3, "b3"), 9)])
         val u = a.union-with(b, fn(l, r) l - r)
         val i = a.intersection-with(b, fn(l, r) (l, r))
         val d = a.difference(b)
@@ -357,7 +357,7 @@ fun main()
         assert-equal(b.values, [2, 3, 1, 9])
 
         // The right tree now supplies the pivot, but not the key representative.
-        val wide = a.insert(Labelled-key(100, "a100"), 100).insert(Labelled-key(101, "a101"), 101)
+        val wide = a.insert(LabelledKey(100, "a100"), 100).insert(LabelledKey(101, "a101"), 101)
         assert-equal(wide.union(b).keys.map(fn(k) k.label),
                      ["a7", "a1", "a4", "b10", "b3", "a100", "a101"])
         assert-equal(wide.intersect(b).keys.map(fn(k) k.label), ["a7", "a1"])

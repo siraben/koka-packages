@@ -216,7 +216,7 @@ pub fun parse( buffer : bytes/bytes/bytes, lim : limits = default-limits, from :
       // No complete header block yet.  Refuse early if it is already too big
       // rather than buffering without limit.  `+ 4` is the terminator itself.
       if buffer.length > lim.max-header-bytes + lim.max-request-line + 4
-        then Failed(Parse-error(431, "header block is too large"))
+        then Failed(ParseError(431, "header block is too large"))
         else Incomplete
     Just(i) ->
       // `i` is a byte offset, so every size below is in octets.  Counting
@@ -229,11 +229,11 @@ pub fun parse( buffer : bytes/bytes/bytes, lim : limits = default-limits, from :
                          Just(j) -> j
                          Nothing -> i
       if line-end > lim.max-request-line then
-        Failed(Parse-error(414, "request line is too long"))
+        Failed(ParseError(414, "request line is too long"))
       elif i - line-end > lim.max-header-bytes then
-        Failed(Parse-error(431, "header block is too large"))
+        Failed(ParseError(431, "header block is too large"))
       elif head-bytes.has-bare-eol then
-        Failed(Parse-error(400, "a bare CR or LF in the head"))
+        Failed(ParseError(400, "a bare CR or LF in the head"))
       else match parse-head(head-bytes.to-string-lossy, lim)
         Left(e) -> Failed(e)
         Right((m, p, q, v, hs)) ->
@@ -258,21 +258,21 @@ fun parse-head( head : string, lim : limits )
     : div either<parse-error, (string, string, string, string, list<(string,string)>)>
   val lines = head.split("\r\n")
   match lines
-    Nil -> Left(Parse-error(400, "empty request"))
+    Nil -> Left(ParseError(400, "empty request"))
     Cons(reqline, hlines) ->
       // the request line's octet length was already bounded by `parse`
       match reqline.split(" ")
         Cons(m, Cons(target, Cons(v, Nil))) ->
           if !(v.starts-with("HTTP/").bool) then
-            Left(Parse-error(400, "malformed HTTP version"))
+            Left(ParseError(400, "malformed HTTP version"))
           elif m.is-empty || !target.starts-with("/").bool then
-            Left(Parse-error(400, "malformed request line"))
+            Left(ParseError(400, "malformed request line"))
           else
             val (p, q) = split-target(target)
             match parse-headers(hlines, [], 0, lim)
               Left(e)   -> Left(e)
               Right(hs) -> Right((m, p, q, v, hs))
-        _ -> Left(Parse-error(400, "malformed request line"))
+        _ -> Left(ParseError(400, "malformed request line"))
 
 fun split-target( target : string ) : div (string, string)
   match target.split("?")
@@ -288,19 +288,19 @@ fun parse-headers( lines : list<string>, acc : list<(string,string)>, n : int, l
       elif l.starts-with(" ").bool || l.starts-with("\t").bool then
         // obsolete line folding: deprecated by RFC 7230 and a reliable source
         // of front-end/back-end disagreement
-        Left(Parse-error(400, "obsolete header line folding"))
+        Left(ParseError(400, "obsolete header line folding"))
       elif n >= lim.max-headers then
-        Left(Parse-error(431, "too many headers"))
+        Left(ParseError(431, "too many headers"))
       else match l.find(":")
         Just(delimiter) ->
           val value = delimiter.after.string.trim
           val key   = delimiter.before.string.to-lower
           // No space is allowed between the name and the colon, and the name
           // must be a token -- `Foo : x` and `Foo\x00: x` are both refused.
-          if !key.is-token then Left(Parse-error(400, "malformed header name"))
-          elif value.has-control then Left(Parse-error(400, "malformed header value"))
+          if !key.is-token then Left(ParseError(400, "malformed header name"))
+          elif value.has-control then Left(ParseError(400, "malformed header value"))
           else parse-headers(rest, Cons((key, value), acc), n + 1, lim)
-        Nothing -> Left(Parse-error(400, "malformed header"))
+        Nothing -> Left(ParseError(400, "malformed header"))
 
 // RFC 9110 `token`: visible ASCII minus the separators.
 pub fun is-token( s : string ) : bool
@@ -326,21 +326,21 @@ fun body-length( hs : list<(string,string)>, lim : limits ) : div either<parse-e
   val tes = find-headers(hs, "transfer-encoding")
   val cls = find-headers(hs, "content-length")
   if tes.is-cons && cls.is-cons then
-    Left(Parse-error(400, "both transfer-encoding and content-length"))
+    Left(ParseError(400, "both transfer-encoding and content-length"))
   elif tes.is-cons then
-    Left(Parse-error(501, "chunked transfer encoding is not supported"))
+    Left(ParseError(501, "chunked transfer encoding is not supported"))
   elif cls.is-nil then Right(0)
   else
     // RFC 9110 permits a single field holding a comma-separated list, but only
     // when every element is identical; the same rule covers repeated fields.
     val vs = cls.flatmap(fn(v) v.split(",")).map(fn(v) v.trim)
     match all-just(vs.map(strict-nat))
-      Nothing        -> Left(Parse-error(400, "malformed content-length"))
+      Nothing        -> Left(ParseError(400, "malformed content-length"))
       Just(Nil)      -> Right(0)
       Just(Cons(n, more)) ->
         if more.any(fn(x) x != n) then
-          Left(Parse-error(400, "conflicting content-length"))
-        elif n > lim.max-body then Left(Parse-error(413, "body is too large"))
+          Left(ParseError(400, "conflicting content-length"))
+        elif n > lim.max-body then Left(ParseError(413, "body is too large"))
         else Right(n)
 
 // Every value, or `Nothing` if any one is missing.  Written out rather than

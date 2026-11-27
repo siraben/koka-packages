@@ -210,7 +210,7 @@ pub fun cancellation-requested() : <async|io> bool
 pub fun with-task-group( body : (task-group) -> <async|io> a ) : io a
   loop-init()
   val s = sched()
-  val g = Task-group(s)
+  val g = TaskGroup(s)
   // The slot is created through a helper so its element type is tied to
   // `body`'s result; `ref(Nothing)` on its own is polymorphic and Koka's value
   // restriction rejects a polymorphic value with an effect.

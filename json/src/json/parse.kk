@@ -128,7 +128,7 @@ fun run-parser( input : bytes/bytes/bytes, lims : limits,
 
 fun error-at( b : bytes/bytes/bytes, pos : int, msg : string ) : div json-error
   val (l, c) = line-col(b, pos)
-  Json-error(msg, pos, l, c)
+  JsonError(msg, pos, l, c)
 
 // Count lines and columns up to `upto`.  Only called when reporting an error,
 // so the linear scan costs nothing on the success path.
@@ -152,10 +152,10 @@ fun count( b : bytes/bytes/bytes, i : int, upto : int, line : int, col : int ) :
 // error, so a request body cannot smuggle a second document.
 pub fun parse( input : bytes/bytes/bytes, lim : limits = default-limits ) : div either<json-error, json>
   if input.length > lim.max-bytes then
-    Left(Json-error("document is larger than the " ++ lim.max-bytes.show ++ " byte limit",
+    Left(JsonError("document is larger than the " ++ lim.max-bytes.show ++ " byte limit",
                     0, 1, 1))
   elif !input.is-valid-utf8 then
-    Left(Json-error("document is not valid UTF-8", 0, 1, 1))
+    Left(JsonError("document is not valid UTF-8", 0, 1, 1))
   else
     with run-parser(input, lim)
     skip-ws()

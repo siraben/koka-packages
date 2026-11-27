@@ -31,7 +31,7 @@ pub type suite
 
 pub fun test( name : string, action : () -> io (),
               expect-fail : bool = False, timeout-s : int = 60 ) : suite
-  Case(Test-case(name, expect-fail, timeout-s, action))
+  Case(TestCase(name, expect-fail, timeout-s, action))
 
 pub fun group( name : string, items : list<suite> ) : suite
   Group(name, items)
@@ -78,19 +78,19 @@ fun run-one( c : test-case ) : io case-result
       if c.expect-fail then
         println("FAIL " ++ c.name)
         println("  expected this test to fail, but it passed")
-        Case-result(c.name, False)
+        CaseResult(c.name, False)
       else
         println("ok   " ++ c.name)
-        Case-result(c.name, True)
+        CaseResult(c.name, True)
     Error(ex) ->
       if c.expect-fail then
         println("ok   " ++ c.name ++ " (expected failure)")
-        Case-result(c.name, True)
+        CaseResult(c.name, True)
       else
         val kind = if ex.is-assertion then "" else " (unexpected exception)"
         println("FAIL " ++ c.name ++ kind)
         println("  " ++ indent(ex.message))
-        Case-result(c.name, False)
+        CaseResult(c.name, False)
 
 fun indent( s : string ) : string
   s.split("\n").intersperse("\n  ").join

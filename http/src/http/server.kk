@@ -106,7 +106,7 @@ pub struct log-config
   base  : list<field>
 
 pub val default-log-config : log-config
-  = Log-config(fn(l) println(l), Info, [])
+  = LogConfig(fn(l) println(l), Info, [])
 
 // A running server, so a caller can find the port and ask it to stop.
 pub struct server
@@ -306,20 +306,20 @@ fun read-request( s : socket, cfg : config, buffered : bytes/bytes/bytes,
                      then deadline - now-ms()
                      else cfg.idle-timeout-ms
       if budget <= 0 then
-        ReadFailed(Parse-error(408, "request timed out"))
+        ReadFailed(ParseError(408, "request timed out"))
       elif reads >= cfg.max-reads then
-        ReadFailed(Parse-error(408, "request arrived in too many pieces"))
+        ReadFailed(ParseError(408, "request arrived in too many pieces"))
       else match s.read-within(budget, cfg.read-chunk)
-        Nothing -> ReadFailed(Parse-error(408, "request timed out"))
+        Nothing -> ReadFailed(ParseError(408, "request timed out"))
         Just(chunk) ->
           if chunk.is-empty then
             // peer closed: a clean close between requests is not an error
             if buffered.is-empty then ReadClosed
-            else ReadFailed(Parse-error(400, "connection closed mid-request"))
+            else ReadFailed(ParseError(400, "connection closed mid-request"))
           else
             val next = buffered ++ chunk
             if next.length > total-limit(cfg) then
-              ReadFailed(Parse-error(413, "request is too large"))
+              ReadFailed(ParseError(413, "request is too large"))
             else
               // a terminator can straddle the join, so back up three octets
               read-request(s, cfg, next, deadline, first,

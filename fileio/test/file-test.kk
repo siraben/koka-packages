@@ -135,10 +135,10 @@ fun main()
         in-dir fn(d)
           val p = d ++ "/invalid.txt"
           assert-throws({
-            open(p, Open-mode(True, False, False, False, False, True))
+            open(p, OpenMode(True, False, False, False, False, True))
           }, containing = "exclusive open requires create")
           assert-throws({
-            open(p, Open-mode(True, False, False, True, False, False))
+            open(p, OpenMode(True, False, False, True, False, False))
           }, containing = "truncate open requires write")
           assert-throws({ open(p, write-only, -1) }, containing = "permissions")
           assert-false(path-exists(p))

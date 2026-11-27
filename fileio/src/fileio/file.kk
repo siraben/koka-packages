@@ -43,11 +43,11 @@ pub struct open-mode
   // standard "create exclusively" idiom.
   exclusive : bool
 
-pub val read-only  : open-mode = Open-mode(True, False, False, False, False, False)
-pub val write-only : open-mode = Open-mode(False, True, True, True, False, False)
-pub val read-write : open-mode = Open-mode(True, True, True, False, False, False)
-pub val append-only: open-mode = Open-mode(False, True, True, False, True, False)
-pub val create-new : open-mode = Open-mode(False, True, True, False, False, True)
+pub val read-only  : open-mode = OpenMode(True, False, False, False, False, False)
+pub val write-only : open-mode = OpenMode(False, True, True, True, False, False)
+pub val read-write : open-mode = OpenMode(True, True, True, False, False, False)
+pub val append-only: open-mode = OpenMode(False, True, True, False, True, False)
+pub val create-new : open-mode = OpenMode(False, True, True, False, False, True)
 
 fun mode-flags( m : open-mode ) : int
   (if m.read then 1 else 0) +

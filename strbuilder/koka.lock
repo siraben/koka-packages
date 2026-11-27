@@ -6,11 +6,11 @@ koka = ">=3.2,<4"
 [packages.bytes]
 kind = "path"
 path = "../bytes"
-checksum = "sha256:e7c70463d6085d55b1f5b3c152d3340dc94c6ca168cd69be00eaec0dcb4e1772"
+checksum = "sha256:9f16824d470b15cf6b33d7c2ab19f515c0294f4d7ae1f34a34e9d88ed7b877a2"
 dependencies = ["kktest"]
 
 [packages.kktest]
 kind = "path"
 path = "../kktest"
-checksum = "sha256:209df199a63d426957da0c6a726ec2168b27fb3bf24fc8b97d8688f34e7e51cc"
+checksum = "sha256:e45e29571189e6566065e08ecd30b94f236a33e883eb3e2f1b9d699e6e049bcc"
 dependencies = []

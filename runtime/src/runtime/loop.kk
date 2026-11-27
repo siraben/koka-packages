@@ -44,7 +44,7 @@ pub struct uv-error
 // Pair a libuv status with its message.  Every failure in this module is built
 // through here, so no caller has to remember to look the text up.
 pub fun uv-error-of( status : int ) : uv-error
-  Uv-error(status, prim-strerror(status.int32))
+  UvError(status, prim-strerror(status.int32))
 
 // The failure a completion carries, or `Nothing` when it succeeded.
 //
